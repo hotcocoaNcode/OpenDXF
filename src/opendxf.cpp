@@ -3,6 +3,9 @@
 //
 
 #include "opendxf.h"
+
+#include <iostream>
+
 #include "interface.h"
 
 #include <vector>

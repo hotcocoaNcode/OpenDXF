@@ -8,6 +8,7 @@
 #include <iostream>
 #include <ostream>
 #define GLFW_INCLUDE_GLCOREARB
+#include <complex>
 #include <GLFW/glfw3.h>
 
 #include "imgui/imgui.h"
@@ -302,8 +303,7 @@ namespace opendxf::interface {
         // Don't touch unless you know what I did. I don't.
         const vec2 mouse_screen_pos = {static_cast<float>(mouse_x)/view_width - 0.5f, static_cast<float>(mouse_y)/view_height - 0.5f};
         const vec2 ratio = {(static_cast<float>(fbuf_height) / static_cast<float>(fbuf_width)), -1.0f};
-        const vec2 _scale = {scale/2.0f, scale/2.0f};
-        const vec2 true_mouse_pos = (mouse_screen_pos/ratio)/_scale + view;
+        const vec2 true_mouse_pos = (mouse_screen_pos/ratio)/(scale/2.0f) + view;
 
         bool selections[count];
         if (!imgui_io->WantCaptureMouse) {
@@ -339,7 +339,11 @@ namespace opendxf::interface {
 
             for (unsigned int i = 0; i < count; i++) {
                 if (objects[i].type == LINE) {
-
+                    // This was kind of painful to get to work.
+                    // See https://www.desmos.com/geometry/ig3dbwnrbe
+                    vec2 line_vec = (objects[i].pos_b - objects[i].pos_a).swap();
+                    vec2 projected = line_vec.proj(true_mouse_pos - objects[i].pos_a).swap();
+                    selections[i] = 0.025f > projected.dot(projected);
                 }
             }
         } else {

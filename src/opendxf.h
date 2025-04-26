@@ -28,6 +28,40 @@ namespace opendxf {
         vec2 operator/(const vec2 & b) const {
             return {x / b.x, y / b.y};
         }
+
+        vec2 operator+(const float & b) const {
+            return {x + b, y + b};
+        }
+
+        vec2 operator-(const float & b) const {
+            return {x - b, y - b};
+        }
+
+        vec2 operator*(const float & b) const {
+            return {x * b, y * b};
+        }
+
+        vec2 operator/(const float & b) const {
+            return {x / b, y / b};
+        }
+
+        [[nodiscard]] float dot(const vec2 & v) const {
+            return x * v.x + y * v.y;
+        }
+
+        [[nodiscard]] float sum() const {
+            return x + y;
+        }
+
+        [[nodiscard]] vec2 proj(const vec2 & v) const {
+            // Projecting v onto this (u)
+            // u * ((u dot v)/(u dot u))
+            return (*this)*(this->dot(v)/(this->dot(*this)));
+        }
+
+        [[nodiscard]] vec2 swap() const {
+            return {y, x};
+        }
     };
 
     struct vec3 {
