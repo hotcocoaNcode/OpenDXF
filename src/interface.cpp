@@ -257,17 +257,26 @@ namespace opendxf::interface {
         ImGui::Begin("OpenDXF");
         ImGui::Text("Object Count: %u", count);
         ImGui::Text("Mouse: %f %f", mpos.x, mpos.y);
-        for (unsigned int i = 0; i < count; i++) {
-            if (selections[i]) {
-                if (objects[i].type == LINE) {
-                    if (ImGui::CollapsingHeader(("Line " + std::to_string(i)).c_str())) {
-                        ImGui::PushID(i);
-                        ImGui::InputFloat2("Start", const_cast<float*>(&objects[i].pos_a.x));
-                        ImGui::InputFloat2("End", const_cast<float*>(&objects[i].pos_b.x));
-                        ImGui::PopID();
+        if (ImGui::TreeNode("Selected Items")) {
+            ImGui::Spacing();
+            bool sel = false;
+            for (unsigned int i = 0; i < count; i++) {
+                if (selections[i]) {
+                    if (objects[i].type == LINE) {
+                        if (ImGui::TreeNode(("Line " + std::to_string(i)).c_str())) {
+                            ImGui::PushID(i);
+                            ImGui::InputFloat2("Start", const_cast<float*>(&objects[i].pos_a.x));
+                            ImGui::InputFloat2("End", const_cast<float*>(&objects[i].pos_b.x));
+                            ImGui::PopID();
+                            ImGui::TreePop();
+                        }
+                        ImGui::Spacing();
                     }
+                    sel = true;
                 }
             }
+            if (!sel) ImGui::Text("Nothing selected!\nUse Shift+Click to select items.");
+            ImGui::TreePop();
         }
         ImGui::End();
 
