@@ -16,8 +16,6 @@
 #include "imgui/imgui_impl_opengl3.h"
 
 namespace opendxf::interface {
-    GLFWwindow* window = nullptr;
-
     auto shader_vertex2d = "\
     #version 330 core\
     layout (location = 0) in vec2 pos;\
@@ -98,6 +96,7 @@ namespace opendxf::interface {
     // Backend things
     unsigned int fbuf_width, fbuf_height;
     ImGuiIO* imgui_io;
+    GLFWwindow* window = nullptr;
 
     // Input things
     vec2 view{};
@@ -106,6 +105,7 @@ namespace opendxf::interface {
     float sensitivity = 0.0025f;
     float scale = 0.25f;
     bool plus_held = false, minus_held = false;
+    std::vector<bool> selections;
 
     void fbuf_callback(GLFWwindow* window, int width, int height)
     {
@@ -154,7 +154,7 @@ namespace opendxf::interface {
         draw_modes[type] = draw_mode;
     }
 
-    void init() {
+    void init_glfw() {
         glfwInit();
 
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -173,7 +173,9 @@ namespace opendxf::interface {
         int w, h;
         glfwGetFramebufferSize(window, &w, &h);
         fbuf_callback(window, w, h);
+    }
 
+    void init_gl() {
         const unsigned int bg_vertex = glCreateShader(GL_VERTEX_SHADER);
         glShaderSource(bg_vertex, 1, &bg_vertex2d, nullptr);
         glCompileShader(bg_vertex);
@@ -230,6 +232,16 @@ namespace opendxf::interface {
         ImGui_ImplOpenGL3_Init();
     }
 
+    void init_editor() {
+        selections = {};
+    }
+
+    void init() {
+        init_glfw();
+        init_gl();
+        init_editor();
+    }
+
     void quit() {
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
@@ -238,13 +250,22 @@ namespace opendxf::interface {
         glfwTerminate();
     }
 
-    void render(const object* objects, const bool* selections, const unsigned int count, const vec2 mpos) {
+    void render(const object* objects, const unsigned int count, const vec2 mpos) {
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
         ImGui::Begin("OpenDXF");
         ImGui::Text("Object Count: %u", count);
         ImGui::Text("Mouse: %f %f", mpos.x, mpos.y);
+        for (unsigned int i = 0; i < count; i++) {
+            if (selections[i]) {
+                if (objects[i].type == LINE) {
+                    ImGui::Text("Line %u", i);
+                    ImGui::InputFloat2("Start", const_cast<float*>(&objects->pos_a.x));
+                    ImGui::InputFloat2("End", const_cast<float*>(&objects->pos_b.x));
+                }
+            }
+        }
         ImGui::End();
 
         glClear(GL_COLOR_BUFFER_BIT);
@@ -291,6 +312,8 @@ namespace opendxf::interface {
         glfwSwapBuffers(window);
     }
 
+    bool lastTickWasSelecting = false;
+
     update_information update(void* _objects, const unsigned int count) {
         glfwPollEvents();
         auto objects = static_cast<object*>(_objects);
@@ -305,13 +328,34 @@ namespace opendxf::interface {
         const vec2 ratio = {(static_cast<float>(fbuf_height) / static_cast<float>(fbuf_width)), -1.0f};
         const vec2 true_mouse_pos = (mouse_screen_pos/ratio)/(scale/2.0f) + view;
 
-        bool selections[count];
+        if (selections.size() < count) {
+            selections.resize(count, false);
+        }
         if (!imgui_io->WantCaptureMouse) {
             if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
-                const double diff_x = mouse_x - mouse_last_x;
-                const double diff_y = mouse_y - mouse_last_y;
-                view.x -= static_cast<float>(diff_x)*sensitivity/scale;
-                view.y += static_cast<float>(diff_y)*sensitivity/scale;
+                if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) {
+                    for (unsigned int i = 0; i < count; i++) {
+                        if (objects[i].type == LINE) {
+                            // This was kind of painful to get to work.
+                            // See https://www.desmos.com/geometry/ig3dbwnrbe
+                            vec2 line_vec = (objects[i].pos_b - objects[i].pos_a).swap();
+                            vec2 projected = line_vec.proj(true_mouse_pos - objects[i].pos_a).swap();
+                            selections[i] = (0.025f > projected.dot(projected)) | selections[i];
+                        }
+                    }
+                    lastTickWasSelecting = true;
+                } else {
+                    const double diff_x = mouse_x - mouse_last_x;
+                    const double diff_y = mouse_y - mouse_last_y;
+                    view.x -= static_cast<float>(diff_x)*sensitivity/scale;
+                    view.y += static_cast<float>(diff_y)*sensitivity/scale;
+                    if (lastTickWasSelecting) {
+                        for (unsigned int i = 0; i < count; i++) {
+                            selections[i] = false;
+                        }
+                        lastTickWasSelecting = false;
+                    }
+                }
             }
             mouse_last_x = mouse_x;
             mouse_last_y = mouse_y;
@@ -334,25 +378,9 @@ namespace opendxf::interface {
             }
 
             if (scale < 0.0) scale = 0.25;
-
-
-
-            for (unsigned int i = 0; i < count; i++) {
-                if (objects[i].type == LINE) {
-                    // This was kind of painful to get to work.
-                    // See https://www.desmos.com/geometry/ig3dbwnrbe
-                    vec2 line_vec = (objects[i].pos_b - objects[i].pos_a).swap();
-                    vec2 projected = line_vec.proj(true_mouse_pos - objects[i].pos_a).swap();
-                    selections[i] = 0.025f > projected.dot(projected);
-                }
-            }
-        } else {
-            for (unsigned int i = 0; i < count; i++) {
-                selections[i] = false;
-            }
         }
 
-        render(objects, selections, count, true_mouse_pos);
+        render(objects, count, true_mouse_pos);
 
         return {running};
     }
