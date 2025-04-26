@@ -260,9 +260,12 @@ namespace opendxf::interface {
         for (unsigned int i = 0; i < count; i++) {
             if (selections[i]) {
                 if (objects[i].type == LINE) {
-                    ImGui::Text("Line %u", i);
-                    ImGui::InputFloat2("Start", const_cast<float*>(&objects->pos_a.x));
-                    ImGui::InputFloat2("End", const_cast<float*>(&objects->pos_b.x));
+                    if (ImGui::CollapsingHeader(("Line " + std::to_string(i)).c_str())) {
+                        ImGui::PushID(i);
+                        ImGui::InputFloat2("Start", const_cast<float*>(&objects[i].pos_a.x));
+                        ImGui::InputFloat2("End", const_cast<float*>(&objects[i].pos_b.x));
+                        ImGui::PopID();
+                    }
                 }
             }
         }
@@ -337,10 +340,11 @@ namespace opendxf::interface {
                     for (unsigned int i = 0; i < count; i++) {
                         if (objects[i].type == LINE) {
                             // This was kind of painful to get to work.
-                            // See https://www.desmos.com/geometry/ig3dbwnrbe
-                            vec2 line_vec = (objects[i].pos_b - objects[i].pos_a).swap();
-                            vec2 projected = line_vec.proj(true_mouse_pos - objects[i].pos_a).swap();
-                            selections[i] = (0.025f > projected.dot(projected)) | selections[i];
+                            // See https://www.desmos.com/geometry/ig3dbwnrb
+                            vec2 line_vec = objects[i].pos_b - objects[i].pos_a;
+                            vec2 mouse_vec = true_mouse_pos - objects[i].pos_a;
+                            vec2 projected = line_vec.proj(mouse_vec);
+                            selections[i] = (0.05f > projected.sqdist(mouse_vec)) | selections[i];
                         }
                     }
                     lastTickWasSelecting = true;

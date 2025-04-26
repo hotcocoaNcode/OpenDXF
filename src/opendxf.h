@@ -53,6 +53,11 @@ namespace opendxf {
             return x + y;
         }
 
+        [[nodiscard]] vec2 normalized() const {
+            const float c = x + y;
+            return {x / c, y / c};
+        }
+
         [[nodiscard]] vec2 proj(const vec2 & v) const {
             // Projecting v onto this (u)
             // u * ((u dot v)/(u dot u))
@@ -61,6 +66,12 @@ namespace opendxf {
 
         [[nodiscard]] vec2 swap() const {
             return {y, x};
+        }
+
+        [[nodiscard]] float sqdist(const vec2 & v) const {
+            const float a = this->x - v.x;
+            const float b = this->y - v.y;
+            return a*a + b*b;
         }
     };
 
