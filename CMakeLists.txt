@@ -27,6 +27,9 @@ add_executable(OpenDXF src/main.cpp
         src/interface.cpp
         src/opendxf.cpp
         ${IMGUI_FILES}
+        src/tinyfiledialogs/tinyfiledialogs.cpp
+        src/load.cpp
+        src/load.h
 )
 
 target_link_libraries(OpenDXF PRIVATE OpenGL::GL glm::glm glfw)
