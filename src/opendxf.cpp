@@ -2,19 +2,24 @@
 // Created by Ember Lee on 4/23/25.
 //
 
-#include "opendxf.h"
 
 #include <iostream>
-
+#include "opendxf.h"
 #include "interface.h"
-
-#include <vector>
 
 namespace opendxf {
     std::vector<object> document{};
 
+    std::vector<object>& get_document() {
+        return document;
+    }
+
     bool loop() {
         const auto info = interface::update(&document[0], document.size());
+
+        if (info.remove != -1) document.erase(document.begin() + info.remove);
+
+        if (info.has_new_obj) document.push_back(info.new_obj);
 
         return info.running;
     }

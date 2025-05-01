@@ -227,6 +227,7 @@ namespace opendxf::interface {
         ImGui::CreateContext();
         imgui_io = &(ImGui::GetIO());
         imgui_io->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
+        imgui_io->ConfigNavCaptureKeyboard = false;
 
         ImGui_ImplGlfw_InitForOpenGL(window, true);          // Second param install_callback=true will install GLFW callbacks and chain to existing ones.
         ImGui_ImplOpenGL3_Init();
@@ -250,14 +251,37 @@ namespace opendxf::interface {
         glfwTerminate();
     }
 
-    void render(const object* objects, const unsigned int count, const vec2 mpos) {
+    void render(const object* objects, const unsigned int count, const vec2 mpos, update_information& info) {
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
-        ImGui::Begin("OpenDXF");
+        ImGui::Begin("OpenDXF", nullptr, ImGuiWindowFlags_MenuBar);
+        ImGui::BeginMenuBar();
+        if (ImGui::BeginMenu("File")) {
+            if (ImGui::MenuItem("New file")) {
+
+            }
+            ImGui::MenuItem("Save current");
+            ImGui::MenuItem("Load existing file");
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Edit")) {
+            if (ImGui::BeginMenu("Create new...")) {
+                if (ImGui::MenuItem("Line")) {
+                    info.has_new_obj = true;
+                    info.new_obj.type = LINE;
+                    info.new_obj.pos_a = {1, 1};
+                    info.new_obj.pos_b = {-1, -1};
+                }
+                ImGui::EndMenu();
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::EndMenuBar();
+
         ImGui::Text("Object Count: %u", count);
         ImGui::Text("Mouse: %f %f", mpos.x, mpos.y);
-        if (ImGui::TreeNode("Selected Items")) {
+        if (ImGui::CollapsingHeader("Selected Items", ImGuiTreeNodeFlags_DefaultOpen)) {
             ImGui::Spacing();
             bool sel = false;
             for (unsigned int i = 0; i < count; i++) {
@@ -267,6 +291,9 @@ namespace opendxf::interface {
                             ImGui::PushID(i);
                             ImGui::InputFloat2("Start", const_cast<float*>(&objects[i].pos_a.x));
                             ImGui::InputFloat2("End", const_cast<float*>(&objects[i].pos_b.x));
+                            if (ImGui::SmallButton("Delete")) {
+                                info.remove = i;
+                            }
                             ImGui::PopID();
                             ImGui::TreePop();
                         }
@@ -276,7 +303,6 @@ namespace opendxf::interface {
                 }
             }
             if (!sel) ImGui::Text("Nothing selected!\nUse Shift+Click to select items.");
-            ImGui::TreePop();
         }
         ImGui::End();
 
@@ -325,11 +351,13 @@ namespace opendxf::interface {
     }
 
     bool lastTickWasSelecting = false;
+    bool lastTickLMB = false;
 
     update_information update(void* _objects, const unsigned int count) {
         glfwPollEvents();
+        update_information info = {};
         auto objects = static_cast<object*>(_objects);
-        const bool running = !glfwWindowShouldClose(window);
+        info.running = !glfwWindowShouldClose(window);
 
         double mouse_x, mouse_y;
         glfwGetCursorPos(window, &mouse_x, &mouse_y);
@@ -345,7 +373,7 @@ namespace opendxf::interface {
         }
         if (!imgui_io->WantCaptureMouse) {
             if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
-                if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) {
+                if (!lastTickLMB) {
                     for (unsigned int i = 0; i < count; i++) {
                         if (objects[i].type == LINE) {
                             // This was kind of painful to get to work.
@@ -353,26 +381,37 @@ namespace opendxf::interface {
                             vec2 line_vec = objects[i].pos_b - objects[i].pos_a;
                             vec2 mouse_vec = true_mouse_pos - objects[i].pos_a;
                             vec2 projected = line_vec.proj(mouse_vec);
-                            selections[i] = (0.05f > projected.sqdist(mouse_vec)) | selections[i];
+                            vec2 reverse_mag = line_vec - projected;
+                            if (projected.dot(projected) < line_vec.dot(line_vec) && reverse_mag.dot(reverse_mag) < line_vec.dot(line_vec)) {
+                                selections[i] = (0.05f > projected.sqdist(mouse_vec)) ^ selections[i];
+                            }
                         }
                     }
                     lastTickWasSelecting = true;
-                } else {
-                    const double diff_x = mouse_x - mouse_last_x;
-                    const double diff_y = mouse_y - mouse_last_y;
-                    view.x -= static_cast<float>(diff_x)*sensitivity/scale;
-                    view.y += static_cast<float>(diff_y)*sensitivity/scale;
-                    if (lastTickWasSelecting) {
-                        for (unsigned int i = 0; i < count; i++) {
-                            selections[i] = false;
-                        }
-                        lastTickWasSelecting = false;
+                    lastTickLMB = true;
+                }
+            } else {
+                lastTickLMB = false;
+            }
+
+            if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS) {
+                const double diff_x = mouse_x - mouse_last_x;
+                const double diff_y = mouse_y - mouse_last_y;
+                view.x -= static_cast<float>(diff_x)*sensitivity/scale;
+                view.y += static_cast<float>(diff_y)*sensitivity/scale;
+                if (lastTickWasSelecting) {
+                    for (unsigned int i = 0; i < count; i++) {
+                        selections[i] = false;
                     }
+                    lastTickWasSelecting = false;
                 }
             }
+
             mouse_last_x = mouse_x;
             mouse_last_y = mouse_y;
+        }
 
+        if (!imgui_io->WantCaptureKeyboard) {
             if (glfwGetKey(window, GLFW_KEY_EQUAL) == GLFW_PRESS) {
                 if (!plus_held) {
                     scale *= 2;
@@ -393,8 +432,8 @@ namespace opendxf::interface {
             if (scale < 0.0) scale = 0.25;
         }
 
-        render(objects, count, true_mouse_pos);
+        render(objects, count, true_mouse_pos, info);
 
-        return {running};
+        return info;
     }
 }

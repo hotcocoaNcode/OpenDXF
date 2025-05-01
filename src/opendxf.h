@@ -2,6 +2,13 @@
 // Created by Ember Lee on 4/23/25.
 //
 
+#pragma once
+
+// I know this is bad and highly avoidable,
+// but would you rather me return a void* and size_t?
+// I'd rather me not return a void* and size_t.
+#include <vector>
+
 namespace opendxf {
     enum object_type {
         POINT,
@@ -97,4 +104,5 @@ namespace opendxf {
     };
 
     int run();
+    std::vector<object>& get_document();
 }
