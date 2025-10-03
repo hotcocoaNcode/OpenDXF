@@ -138,7 +138,7 @@ namespace opendxf::interface {
         glBindVertexArray(vaos[type]);
 
         glBindBuffer(GL_ARRAY_BUFFER, vbos[type]);
-        glBufferData(GL_ARRAY_BUFFER, vertices_size, vertices, GL_STATIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices_size), vertices, GL_STATIC_DRAW);
 
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
         glEnableVertexAttribArray(0);
@@ -284,7 +284,7 @@ namespace opendxf::interface {
         if (ImGui::CollapsingHeader("Selected Items", ImGuiTreeNodeFlags_DefaultOpen)) {
             ImGui::Spacing();
             bool sel = false;
-            for (unsigned int i = 0; i < count; i++) {
+            for (int i = 0; i < count; i++) {
                 if (selections[i]) {
                     if (objects[i].type == LINE) {
                         if (ImGui::TreeNode(("Line " + std::to_string(i)).c_str())) {
@@ -302,7 +302,8 @@ namespace opendxf::interface {
                     sel = true;
                 }
             }
-            if (!sel) ImGui::Text("Nothing selected!\nUse Shift+Click to select items.");
+            if (!sel) {ImGui::Text("Nothing selected!\nClick (LMB) to select items.");}
+            else {ImGui::Text("(Click empty space to deselect all.)");}
         }
         ImGui::End();
 
@@ -350,7 +351,6 @@ namespace opendxf::interface {
         glfwSwapBuffers(window);
     }
 
-    bool lastTickWasSelecting = false;
     bool lastTickLMB = false;
 
     update_information update(void* _objects, const unsigned int count) {
@@ -364,7 +364,11 @@ namespace opendxf::interface {
 
         // I just screwed with this until it worked.
         // Don't touch unless you know what I did. I don't.
-        const vec2 mouse_screen_pos = {static_cast<float>(mouse_x)/view_width - 0.5f, static_cast<float>(mouse_y)/view_height - 0.5f};
+        const vec2 mouse_screen_pos =
+            {
+            static_cast<float>(mouse_x)/static_cast<float>(view_width) - 0.5f,
+            static_cast<float>(mouse_y)/static_cast<float>(view_height) - 0.5f
+            };
         const vec2 ratio = {(static_cast<float>(fbuf_height) / static_cast<float>(fbuf_width)), -1.0f};
         const vec2 true_mouse_pos = (mouse_screen_pos/ratio)/(scale/2.0f) + view;
 
@@ -374,6 +378,7 @@ namespace opendxf::interface {
         if (!imgui_io->WantCaptureMouse) {
             if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
                 if (!lastTickLMB) {
+                    bool foundNone = true;
                     for (unsigned int i = 0; i < count; i++) {
                         if (objects[i].type == LINE) {
                             // This was kind of painful to get to work.
@@ -382,12 +387,19 @@ namespace opendxf::interface {
                             vec2 mouse_vec = true_mouse_pos - objects[i].pos_a;
                             vec2 projected = line_vec.proj(mouse_vec);
                             vec2 reverse_mag = line_vec - projected;
-                            if (projected.dot(projected) < line_vec.dot(line_vec) && reverse_mag.dot(reverse_mag) < line_vec.dot(line_vec)) {
-                                selections[i] = (0.05f > projected.sqdist(mouse_vec)) ^ selections[i];
+                            if (projected.dot(projected) < line_vec.dot(line_vec)
+                                && reverse_mag.dot(reverse_mag) < line_vec.dot(line_vec)
+                                && (0.05f > projected.sqdist(mouse_vec))) {
+                                selections[i] = true ^ selections[i];
+                                foundNone = false;
                             }
                         }
                     }
-                    lastTickWasSelecting = true;
+                    if (foundNone) {
+                        for (unsigned int i = 0; i < count; i++) {
+                            selections[i] = false;
+                        }
+                    }
                     lastTickLMB = true;
                 }
             } else {
@@ -399,12 +411,6 @@ namespace opendxf::interface {
                 const double diff_y = mouse_y - mouse_last_y;
                 view.x -= static_cast<float>(diff_x)*sensitivity/scale;
                 view.y += static_cast<float>(diff_y)*sensitivity/scale;
-                if (lastTickWasSelecting) {
-                    for (unsigned int i = 0; i < count; i++) {
-                        selections[i] = false;
-                    }
-                    lastTickWasSelecting = false;
-                }
             }
 
             mouse_last_x = mouse_x;
