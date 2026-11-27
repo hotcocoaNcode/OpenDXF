@@ -280,11 +280,20 @@ namespace opendxf::interface {
         }
         if (ImGui::BeginMenu("Edit")) {
             if (ImGui::BeginMenu("Create new...")) {
+                if (ImGui::MenuItem("Point")) {
+                    info.has_new_obj = true;
+                    info.new_obj.type = POINT;
+                    info.new_obj.vertices = {{0, 0}}; //poynt
+                }
                 if (ImGui::MenuItem("Line")) {
                     info.has_new_obj = true;
                     info.new_obj.type = LINE;
-                    info.new_obj.pos_a = {1, 1};
-                    info.new_obj.pos_b = {-1, -1};
+                    info.new_obj.vertices = {{-1, -1}, {1, 1}}; //lyne
+                }
+                if (ImGui::MenuItem("Polyline")) {
+                    info.has_new_obj = true;
+                    info.new_obj.type = POLYLINE;
+                    info.new_obj.vertices = {{-1, -1}, {0, 1}, {1, -1}}; //trigangle
                 }
                 ImGui::EndMenu();
             }
@@ -299,19 +308,25 @@ namespace opendxf::interface {
             bool sel = false;
             for (int i = 0; i < count; i++) {
                 if (selections[i]) {
-                    if (objects[i].type == LINE) {
-                        if (ImGui::TreeNode(("Line " + std::to_string(i)).c_str())) {
-                            ImGui::PushID(i);
-                            ImGui::InputFloat2("Start", const_cast<float*>(&objects[i].pos_a.x));
-                            ImGui::InputFloat2("End", const_cast<float*>(&objects[i].pos_b.x));
-                            if (ImGui::SmallButton("Delete")) {
-                                info.remove = i;
-                            }
-                            ImGui::PopID();
-                            ImGui::TreePop();
+                    const auto& obj = objects[i];
+                    std::string label = obj.type == LINE ? ("Line " + std::to_string(i))
+                         : obj.type == POINT ? ("Point " + std::to_string(i))
+                         : ("Polyline " + std::to_string(i));
+                    if (ImGui::TreeNode(label.c_str())) {
+                        ImGui::PushID(i);
+                        for (size_t v = 0; v < obj.vertices.size(); v++) {
+                            char buf[32];
+                            snprintf(buf, sizeof(buf), "V%zu", v);
+                            ImGui::InputFloat2(buf, const_cast<float*>(&obj.vertices[v].x));
                         }
-                        ImGui::Spacing();
+                        if (ImGui::SmallButton("Delete")) {
+                            info.remove = i;
+                            selections[i] = false;
+                        }
+                        ImGui::PopID();
+                        ImGui::TreePop();
                     }
+                    ImGui::Spacing();
                     sel = true;
                 }
             }
@@ -337,25 +352,41 @@ namespace opendxf::interface {
         object_type last_bound_type = OBJECT_TYPE_MAX_VALUE;
         for (unsigned int i = 0; i < count; i++) {
             const auto& object = objects[i];
-            const auto& type = object.type;
-            if (last_bound_type != type) {
-                glUseProgram(programs[type]);
-
-                glBindVertexArray(vaos[type]);
-
-                glUniform4fv(static_cast<GLint>(global_ubo_locs[type]), 1, world_transform);
-
-                last_bound_type = type;
+            if (last_bound_type != LINE) {
+                glUseProgram(programs[LINE]);
+                glBindVertexArray(vaos[LINE]);
+                glUniform4fv(static_cast<GLint>(global_ubo_locs[LINE]), 1, world_transform);
+                last_bound_type = LINE;
             }
-
             if (selections[i]) {
-                glUniform3fv(static_cast<GLint>(object_col_locs[type]), 1, reinterpret_cast<const float*>(&col_sel));
+                glUniform3fv(static_cast<GLint>(object_col_locs[LINE]), 1, reinterpret_cast<const float*>(&col_sel));
             } else {
-                glUniform3fv(static_cast<GLint>(object_col_locs[type]), 1, reinterpret_cast<const float*>(&col_nrm));
+                glUniform3fv(static_cast<GLint>(object_col_locs[LINE]), 1, reinterpret_cast<const float*>(&col_nrm));
             }
-            glUniform2fv(static_cast<GLint>(object_ubo_locs[type]), 2, reinterpret_cast<const float*>(&objects[i].pos_a));
-
-            glDrawArrays(draw_modes[type], 0, 2);
+            if (object.type == POLYLINE) {
+                const auto& verts = object.vertices;
+                for (size_t v = 0; v + 1 < verts.size(); v++) {
+                    glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&verts[v]));
+                    glDrawArrays(GL_LINES, 0, 2);
+                }
+            } else if (object.type == LINE) {
+                glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&object.vertices[0]));
+                glDrawArrays(GL_LINES, 0, 2);
+            } else if (object.type == POINT) {                
+                const vec2 p = object.vertices[0];
+                const float r = 0.06f;
+                vec2 seg_ends[12] = {};
+                for (int s = 0; s < 6; s++) {
+                    float a0 = float(s) * 3.14159265f / 3.0f;
+                    float a1 = float(s + 1) * 3.14159265f / 3.0f;
+                    seg_ends[s * 2]     = {p.x + cosf(a0) * r, p.y + sinf(a0) * r};
+                    seg_ends[s * 2 + 1] = {p.x + cosf(a1) * r, p.y + sinf(a1) * r};
+                }
+                for (int s = 0; s < 6; s++) {
+                    glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&seg_ends[s * 2]));
+                    glDrawArrays(GL_LINES, 0, 2);
+                }
+            }
         }
 
         ImGui::Render();
@@ -396,13 +427,35 @@ namespace opendxf::interface {
                         if (objects[i].type == LINE) {
                             // This was kind of painful to get to work.
                             // See https://www.desmos.com/geometry/ig3dbwnrb
-                            vec2 line_vec = objects[i].pos_b - objects[i].pos_a;
-                            vec2 mouse_vec = true_mouse_pos - objects[i].pos_a;
+                            vec2 line_vec = objects[i].vertices[1] - objects[i].vertices[0];
+                            vec2 mouse_vec = true_mouse_pos - objects[i].vertices[0];
                             vec2 projected = line_vec.proj(mouse_vec);
                             vec2 reverse_mag = line_vec - projected;
                             if (projected.dot(projected) < line_vec.dot(line_vec)
                                 && reverse_mag.dot(reverse_mag) < line_vec.dot(line_vec)
                                 && (0.05f > projected.sqdist(mouse_vec))) {
+                                selections[i] = true ^ selections[i];
+                                foundNone = false;
+                            }
+                        } else if (objects[i].type == POLYLINE) {
+                            // Check each segment, same projection logic
+                            const auto& verts = objects[i].vertices;
+                            for (size_t s = 0; s + 1 < verts.size(); s++) {
+                                vec2 line_vec = verts[s+1] - verts[s];
+                                vec2 mouse_vec = true_mouse_pos - verts[s];
+                                vec2 projected = line_vec.proj(mouse_vec);
+                                vec2 reverse_mag = line_vec - projected;
+                                if (projected.dot(projected) < line_vec.dot(line_vec)
+                                    && reverse_mag.dot(reverse_mag) < line_vec.dot(line_vec)
+                                    && (0.05f > projected.sqdist(mouse_vec))) {
+                                    selections[i] = true ^ selections[i];
+                                    foundNone = false;
+                                    break;
+                                }
+                            }
+                        } else if (objects[i].type == POINT) {
+                            // Radius-based click for points
+                            if (objects[i].vertices[0].sqdist(true_mouse_pos) < 0.01f) {
                                 selections[i] = true ^ selections[i];
                                 foundNone = false;
                             }

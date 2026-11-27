@@ -50,6 +50,7 @@ namespace opendxf::rw {
         std::ofstream out(path);
         if (!out) return false;
 
+        /*
         unsigned int handle = 1;
         auto writeHeader = [&]() {
             out << "  9\n$ACADVER\n  100\nAc1009\n";
@@ -95,6 +96,7 @@ namespace opendxf::rw {
             out << " 31\n0.0\n";
         }
         out << "  0\nENDSEC\n0\nEOF\n";
+        */
         return true;
     }
 }

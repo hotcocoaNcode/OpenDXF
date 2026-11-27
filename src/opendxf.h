@@ -8,11 +8,13 @@
 // but would you rather me return a void* and size_t?
 // I'd rather me not return a void* and size_t.
 #include <vector>
+#include <string>
 
 namespace opendxf {
     enum object_type {
-        POINT,
         LINE,
+        POINT,
+        POLYLINE,
         OBJECT_TYPE_MAX_VALUE
     };
 
@@ -99,8 +101,7 @@ namespace opendxf {
 
     struct object {
         object_type type;
-        vec2 pos_a;
-        vec2 pos_b;
+        std::vector<vec2> vertices;
     };
 
     int run();
