@@ -107,6 +107,8 @@ namespace opendxf::interface {
     float scale = 0.25f;
     bool plus_held = false, minus_held = false, backspace_held = false;
     std::vector<bool> selections;
+    int vertex_drag_obj = -1, vertex_drag_vert = -1;
+    float vertex_drag_radius = 0.08f;
 
     void fbuf_callback(GLFWwindow* window, int width, int height)
     {
@@ -158,6 +160,26 @@ namespace opendxf::interface {
     void set_window_title() {
         std::string title = "OpenDXF - " + get_current_file_name();
         glfwSetWindowTitle(window, title.c_str());
+    }
+
+    void center_view_on_content() {
+        const auto& doc = get_document();
+        if (doc.empty()) {
+            view = {0, 0};
+            return;
+        }
+        float cx = 0, cy = 0;
+        int verts = 0;
+        for (const auto& obj : doc) {
+            for (const auto& v : obj.vertices) {
+                cx += v.x;
+                cy += v.y;
+                verts++;
+            }
+        }
+        if (verts > 0) {
+            view = {cx / verts, cy / verts};
+        }
     }
 
     void init_glfw() {
@@ -272,6 +294,7 @@ namespace opendxf::interface {
             if (ImGui::MenuItem("Open")) {
                 if(rw::read()) {
                     set_window_title();
+                    center_view_on_content();
                 }
             }
             if (ImGui::MenuItem("Save")) {
@@ -321,6 +344,15 @@ namespace opendxf::interface {
                             char buf[32];
                             snprintf(buf, sizeof(buf), "V%zu", v);
                             ImGui::InputFloat2(buf, const_cast<float*>(&obj.vertices[v].x));
+                        }
+                        if (obj.type == POLYLINE && obj.vertices.size() >= 2) {
+                            if (ImGui::SmallButton("Add New Vertex")) {
+                                const_cast<object&>(obj).vertices.push_back(view);
+                                selections[i] = true;
+                            }
+                            if (ImGui::SmallButton("Remove Last Vertex")) {
+                                const_cast<object&>(obj).vertices.pop_back();
+                            }
                         }
                         if (ImGui::SmallButton("Delete")) {
                             info.remove_indices.push_back(i);
@@ -394,6 +426,33 @@ namespace opendxf::interface {
             }
         }
 
+        // Draw vertex markers for selected objects
+        constexpr vec3 col_vert = {1.0f, 1.0f, 0.0f};
+        for (unsigned int i = 0; i < count; i++) {
+            if (!selections[i]) continue;
+            const auto& object = objects[i];
+            glUseProgram(programs[LINE]);
+            glBindVertexArray(vaos[LINE]);
+            glUniform4fv(static_cast<GLint>(global_ubo_locs[LINE]), 1, world_transform);
+            glUniform3fv(static_cast<GLint>(object_col_locs[LINE]), 1, reinterpret_cast<const float*>(&col_vert));
+            for (size_t v = 0; v < object.vertices.size(); v++) {
+                const vec2& p = object.vertices[v];
+                float r = 0.04f;
+                vec2 seg_ends[12] = {};
+                for (int s = 0; s < 6; s++) {
+                    float a0 = float(s) * 3.14159265f / 3.0f;
+                    float a1 = float(s + 1) * 3.14159265f / 3.0f;
+                    seg_ends[s * 2]     = {p.x + cosf(a0) * r, p.y + sinf(a0) * r};
+                    seg_ends[s * 2 + 1] = {p.x + cosf(a1) * r, p.y + sinf(a1) * r};
+                }
+                for (int s = 0; s < 6; s++) {
+                    glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&seg_ends[s * 2]));
+                    glDrawArrays(GL_LINES, 0, 2);
+                }
+            }
+            glBindVertexArray(0);
+        }
+
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -426,7 +485,34 @@ namespace opendxf::interface {
         }
         if (!imgui_io->WantCaptureMouse) {
             if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
-                if (!lastTickLMB) {
+                // update position while held
+                if (vertex_drag_obj >= 0 && vertex_drag_vert >= 0) {
+                    vec2 pos = true_mouse_pos;
+                    if (!imgui_io->KeyShift) {
+                        pos = {static_cast<float>(static_cast<int>(pos.x + (pos.x < 0 ? -0.5f : 0.5f))),
+                               static_cast<float>(static_cast<int>(pos.y + (pos.y < 0 ? -0.5f : 0.5f)))};
+                    }
+                    objects[vertex_drag_obj].vertices[vertex_drag_vert] = pos;
+                }
+                // Vertex hit detection on click
+                bool hit_vertex = false;
+                if (!lastTickLMB && vertex_drag_obj < 0) {
+                    for (unsigned int i = 0; i < count && !hit_vertex; i++) {
+                        for (size_t v = 0; v < objects[i].vertices.size(); v++) {
+                            if (objects[i].vertices[v].sqdist(true_mouse_pos) < vertex_drag_radius * vertex_drag_radius) {
+                                // Select this object, start dragging this vertex
+                                if (!selections[i]) {
+                                    for (unsigned int j = 0; j < count; j++) selections[j] = false;
+                                    selections[i] = true;
+                                }
+                                vertex_drag_obj = static_cast<int>(i);
+                                vertex_drag_vert = static_cast<int>(v);
+                                hit_vertex = true;
+                            }
+                        }
+                    }
+                }
+                if (!lastTickLMB && !hit_vertex) {
                     bool foundNone = true;
                     for (unsigned int i = 0; i < count; i++) {
                         if (objects[i].type == LINE) {
@@ -475,6 +561,8 @@ namespace opendxf::interface {
                 }
             } else {
                 lastTickLMB = false;
+                vertex_drag_obj = -1;
+                vertex_drag_vert = -1;
             }
 
             if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS) {
