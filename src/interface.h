@@ -7,6 +7,12 @@
 
 #include <vector>
 
+#ifdef __APPLE__
+#define CTRL_KEY "Cmd"
+#else
+#define CTRL_KEY "Ctrl"
+#endif
+
 #define _OPENDXF_WINDOW_BASE_WIDTH 800
 #define _OPENDXF_WINDOW_BASE_HEIGHT 600
 #include "opendxf.h"

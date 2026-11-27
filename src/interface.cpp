@@ -109,6 +109,7 @@ namespace opendxf::interface {
     std::vector<bool> selections;
     int vertex_drag_obj = -1, vertex_drag_vert = -1;
     float vertex_drag_radius = 0.08f;
+    bool vertex_drag_active = false;
 
     void fbuf_callback(GLFWwindow* window, int width, int height)
     {
@@ -282,6 +283,36 @@ namespace opendxf::interface {
         glfwTerminate();
     }
 
+    void action_undo() {
+        opendxf::undo();
+        selections.clear();
+        selections.resize(get_document().size(), false);
+    }
+
+    void action_redo() {
+        opendxf::redo();
+        selections.clear();
+        selections.resize(get_document().size(), false);
+    }
+
+    void action_new_point(update_information& info) {
+        info.has_new_obj = true;
+        info.new_obj.type = POINT;
+        info.new_obj.vertices = {view}; //point
+    }
+
+    void action_new_line(update_information& info) {
+        info.has_new_obj = true;
+        info.new_obj.type = LINE;
+        info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{1, 1}}; //line
+    }
+
+    void action_new_polyline(update_information& info) {
+        info.has_new_obj = true;
+        info.new_obj.type = POLYLINE;
+        info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{0, 1}, view + vec2{1, -1}}; //triangle
+    }
+
     void render(const object* objects, const unsigned int count, const vec2 mpos, update_information& info) {
         // Compute a nice grid step that scales with zoom (powers of 2)
         float raw_step = 1.0f / (10.0f * scale);
@@ -311,22 +342,45 @@ namespace opendxf::interface {
             }
             ImGui::EndMenu();
         }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal)) {
+            action_undo();
+        }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal)) {
+            action_redo();
+        }
+        bool open_create_menu = false;
+        if (ImGui::Shortcut(ImGuiKey_N, ImGuiInputFlags_RouteGlobal)) {
+            ImGui::OpenPopup("Edit");
+            open_create_menu = true;
+        }
         if (ImGui::BeginMenu("Edit")) {
-            if (ImGui::BeginMenu("Create new...")) {
-                if (ImGui::MenuItem("Point")) {
-                    info.has_new_obj = true;
-                    info.new_obj.type = POINT;
-                    info.new_obj.vertices = {view}; //point
+            if (ImGui::MenuItem("Undo", (CTRL_KEY + std::string("+Z")).c_str())) {
+                action_undo();
+            }
+            if (ImGui::MenuItem("Redo", (CTRL_KEY + std::string("+Shift+Z")).c_str())) {
+                action_redo();
+            }
+            if (open_create_menu) {
+                ImGui::OpenPopup("Create new...");
+            }
+            if (ImGui::Shortcut(ImGuiKey_P, ImGuiInputFlags_RouteGlobal)) {
+                action_new_point(info);
+            }
+            if (ImGui::Shortcut(ImGuiKey_L, ImGuiInputFlags_RouteGlobal)) {
+                action_new_line(info);
+            }
+            if (ImGui::Shortcut(ImGuiKey_W, ImGuiInputFlags_RouteGlobal)) {
+                action_new_polyline(info);
+            }
+            if (ImGui::BeginMenu("Create new...", "N")) {
+                if (ImGui::MenuItem("Point", "P")) {
+                    action_new_point(info);
                 }
-                if (ImGui::MenuItem("Line")) {
-                    info.has_new_obj = true;
-                    info.new_obj.type = LINE;
-                    info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{1, 1}}; //line
+                if (ImGui::MenuItem("Line", "L")) {
+                    action_new_line(info);
                 }
-                if (ImGui::MenuItem("Polyline")) {
-                    info.has_new_obj = true;
-                    info.new_obj.type = POLYLINE;
-                    info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{0, 1}, view + vec2{1, -1}}; //triangle
+                if (ImGui::MenuItem("Polyline", "W")) {
+                    action_new_polyline(info);
                 }
                 ImGui::EndMenu();
             }
@@ -501,7 +555,7 @@ namespace opendxf::interface {
                 if (vertex_drag_obj >= 0 && vertex_drag_vert >= 0) {
                     vec2 pos = true_mouse_pos;
                     if (!imgui_io->KeyShift) {
-                        float snap = 0.125f / scale;
+                        float snap = 0.25f / (scale*4.0f);
                         pos = {snap * roundf(pos.x / snap), snap * roundf(pos.y / snap)};
                     }
                     objects[vertex_drag_obj].vertices[vertex_drag_vert] = pos;
@@ -519,6 +573,7 @@ namespace opendxf::interface {
                                 }
                                 vertex_drag_obj = static_cast<int>(i);
                                 vertex_drag_vert = static_cast<int>(v);
+                                vertex_drag_active = true;
                                 hit_vertex = true;
                             }
                         }
@@ -573,6 +628,10 @@ namespace opendxf::interface {
                 }
             } else {
                 lastTickLMB = false;
+                if (vertex_drag_active) {
+                    opendxf::save_state();
+                    vertex_drag_active = false;
+                }
                 vertex_drag_obj = -1;
                 vertex_drag_vert = -1;
             }
@@ -607,6 +666,10 @@ namespace opendxf::interface {
             }
             if (glfwGetKey(window, GLFW_KEY_BACKSPACE) == GLFW_PRESS) {
                 if (!backspace_held) {
+                    if (vertex_drag_active) {
+                        opendxf::save_state();
+                        vertex_drag_active = false;
+                    }
                     for (unsigned int i = 0; i < count; i++) {
                         if (selections[i]) {
                             info.remove_indices.push_back(i);
