@@ -44,6 +44,17 @@ namespace opendxf::rw {
             entities.push_back({POLYLINE, std::move(verts)});
         }
 
+        void addPolyline(const DRW_Polyline& data) override {
+            std::vector<vec2> verts;
+            verts.reserve(data.vertlist.size());
+            for (auto* v : data.vertlist) {
+                verts.push_back({static_cast<float>(v->basePoint.x), static_cast<float>(v->basePoint.y)});
+            }
+            if (!verts.empty()) {
+                entities.push_back({POLYLINE, std::move(verts)});
+            }
+        }
+
         // Boilerplate: do nothing for everything else
         void addHeader(const DRW_Header*) override {}
         void addLType(const DRW_LType&) override {}
@@ -60,7 +71,6 @@ namespace opendxf::rw {
         void addArc(const DRW_Arc&) override {}
         void addCircle(const DRW_Circle&) override {}
         void addEllipse(const DRW_Ellipse&) override {}
-        void addPolyline(const DRW_Polyline&) override {}
         void addSpline(const DRW_Spline*) override {}
         void addKnot(const DRW_Entity&) override {}
         void addInsert(const DRW_Insert&) override {}
