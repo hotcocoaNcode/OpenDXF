@@ -108,8 +108,10 @@ namespace opendxf::interface {
     bool plus_held = false, minus_held = false, backspace_held = false;
     std::vector<bool> selections;
     int vertex_drag_obj = -1, vertex_drag_vert = -1;
-    float vertex_drag_radius = 0.08f;
     bool vertex_drag_active = false;
+    int vertex_drag_pending_obj = -1, vertex_drag_pending_vert = -1;
+    vec2 vertex_drag_pending_pos;
+    inline float screen_to_world(float screen_pixels) { return screen_pixels / (scale * 600.0f); }
 
     void fbuf_callback(GLFWwindow* window, int width, int height)
     {
@@ -475,9 +477,9 @@ namespace opendxf::interface {
                 if (object.vertices.size() < 2) continue;
                 glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&object.vertices[0]));
                 glDrawArrays(GL_LINES, 0, 2);
-            } else if (object.type == POINT) {                
+            } else if (object.type == POINT) {
                 const vec2 p = object.vertices[0];
-                const float r = 0.06f;
+                const float r = screen_to_world(12.0f);
                 vec2 seg_ends[12] = {};
                 for (int s = 0; s < 6; s++) {
                     float a0 = float(s) * 3.14159265f / 3.0f;
@@ -503,7 +505,7 @@ namespace opendxf::interface {
             glUniform3fv(static_cast<GLint>(object_col_locs[LINE]), 1, reinterpret_cast<const float*>(&col_vert));
             for (size_t v = 0; v < object.vertices.size(); v++) {
                 const vec2& p = object.vertices[v];
-                float r = 0.04f;
+                float r = screen_to_world(8.0f);
                 vec2 seg_ends[12] = {};
                 for (int s = 0; s < 6; s++) {
                     float a0 = float(s) * 3.14159265f / 3.0f;
@@ -560,60 +562,60 @@ namespace opendxf::interface {
                     }
                     objects[vertex_drag_obj].vertices[vertex_drag_vert] = pos;
                 }
+                float vertex_hit_r2 = screen_to_world(10.0f) * screen_to_world(10.0f);
+                float drag_threshold2 = screen_to_world(5.0f) * screen_to_world(5.0f);
                 // Vertex hit detection on click
                 bool hit_vertex = false;
-                if (!lastTickLMB && vertex_drag_obj < 0) {
+                if (!lastTickLMB && vertex_drag_obj < 0 && vertex_drag_pending_obj < 0) {
                     for (unsigned int i = 0; i < count && !hit_vertex; i++) {
                         for (size_t v = 0; v < objects[i].vertices.size(); v++) {
-                            if (objects[i].vertices[v].sqdist(true_mouse_pos) < vertex_drag_radius * vertex_drag_radius) {
-                                // Select this object, start dragging this vertex
+                            if (objects[i].vertices[v].sqdist(true_mouse_pos) < vertex_hit_r2) {
                                 if (!selections[i]) {
                                     for (unsigned int j = 0; j < count; j++) selections[j] = false;
                                     selections[i] = true;
                                 }
-                                vertex_drag_obj = static_cast<int>(i);
-                                vertex_drag_vert = static_cast<int>(v);
-                                vertex_drag_active = true;
+                                vertex_drag_pending_obj = static_cast<int>(i);
+                                vertex_drag_pending_vert = static_cast<int>(v);
+                                vertex_drag_pending_pos = true_mouse_pos;
                                 hit_vertex = true;
                             }
                         }
                     }
                 }
-                if (!lastTickLMB && !hit_vertex) {
+                // Promote pending drag to active drag if mouse moved past threshold
+                if (vertex_drag_pending_obj >= 0 && vertex_drag_obj < 0) {
+                    float dx = true_mouse_pos.x - vertex_drag_pending_pos.x;
+                    float dy = true_mouse_pos.y - vertex_drag_pending_pos.y;
+                    if (dx * dx + dy * dy > drag_threshold2) {
+                        vertex_drag_obj = vertex_drag_pending_obj;
+                        vertex_drag_vert = vertex_drag_pending_vert;
+                        vertex_drag_active = true;
+                        vertex_drag_pending_obj = -1;
+                        vertex_drag_pending_vert = -1;
+                    }
+                }
+                if (!lastTickLMB && !hit_vertex && vertex_drag_pending_obj < 0) {
                     bool foundNone = true;
                     for (unsigned int i = 0; i < count; i++) {
-                        if (objects[i].type == LINE) {
-                            // This was kind of painful to get to work.
-                            // See https://www.desmos.com/geometry/ig3dbwnrb
-                            vec2 line_vec = objects[i].vertices[1] - objects[i].vertices[0];
-                            vec2 mouse_vec = true_mouse_pos - objects[i].vertices[0];
-                            vec2 projected = line_vec.proj(mouse_vec);
-                            vec2 reverse_mag = line_vec - projected;
-                            if (projected.dot(projected) < line_vec.dot(line_vec)
-                                && reverse_mag.dot(reverse_mag) < line_vec.dot(line_vec)
-                                && (0.05f > projected.sqdist(mouse_vec))) {
-                                selections[i] = true ^ selections[i];
-                                foundNone = false;
-                            }
-                        } else if (objects[i].type == POLYLINE) {
-                            // Check each segment, same projection logic
+                        if (objects[i].type == LINE || objects[i].type == POLYLINE) {
                             const auto& verts = objects[i].vertices;
                             for (size_t s = 0; s + 1 < verts.size(); s++) {
                                 vec2 line_vec = verts[s+1] - verts[s];
                                 vec2 mouse_vec = true_mouse_pos - verts[s];
                                 vec2 projected = line_vec.proj(mouse_vec);
-                                vec2 reverse_mag = line_vec - projected;
-                                if (projected.dot(projected) < line_vec.dot(line_vec)
-                                    && reverse_mag.dot(reverse_mag) < line_vec.dot(line_vec)
-                                    && (0.05f > projected.sqdist(mouse_vec))) {
+                                float t2 = projected.dot(projected);
+                                float seg2 = line_vec.dot(line_vec);
+                                if (t2 > seg2) continue; // beyond end of segment
+                                vec2 proj_point = verts[s] + projected;
+                                vec2 error = proj_point - true_mouse_pos;
+                                if (error.dot(error) < 0.05f) {
                                     selections[i] = true ^ selections[i];
                                     foundNone = false;
                                     break;
                                 }
                             }
                         } else if (objects[i].type == POINT) {
-                            // Radius-based click for points
-                            if (objects[i].vertices[0].sqdist(true_mouse_pos) < 0.01f) {
+                            if (objects[i].vertices[0].sqdist(true_mouse_pos) < vertex_hit_r2) {
                                 selections[i] = true ^ selections[i];
                                 foundNone = false;
                             }
@@ -630,8 +632,15 @@ namespace opendxf::interface {
                 lastTickLMB = false;
                 if (vertex_drag_active) {
                     opendxf::save_state();
+                    // Dragging clears selection on the dragged object
+                    if (vertex_drag_obj >= 0 && vertex_drag_obj < (int)selections.size()) {
+                        selections[vertex_drag_obj] = false;
+                    }
                     vertex_drag_active = false;
                 }
+                // Clear pending drag (click on vertex, released without moving)
+                vertex_drag_pending_obj = -1;
+                vertex_drag_pending_vert = -1;
                 vertex_drag_obj = -1;
                 vertex_drag_vert = -1;
             }
