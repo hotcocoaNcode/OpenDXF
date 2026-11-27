@@ -309,17 +309,17 @@ namespace opendxf::interface {
                 if (ImGui::MenuItem("Point")) {
                     info.has_new_obj = true;
                     info.new_obj.type = POINT;
-                    info.new_obj.vertices = {{0, 0}}; //poynt
+                    info.new_obj.vertices = {view}; //point
                 }
                 if (ImGui::MenuItem("Line")) {
                     info.has_new_obj = true;
                     info.new_obj.type = LINE;
-                    info.new_obj.vertices = {{-1, -1}, {1, 1}}; //lyne
+                    info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{1, 1}}; //line
                 }
                 if (ImGui::MenuItem("Polyline")) {
                     info.has_new_obj = true;
                     info.new_obj.type = POLYLINE;
-                    info.new_obj.vertices = {{-1, -1}, {0, 1}, {1, -1}}; //trigangle
+                    info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{0, 1}, view + vec2{1, -1}}; //triangle
                 }
                 ImGui::EndMenu();
             }
@@ -489,8 +489,8 @@ namespace opendxf::interface {
                 if (vertex_drag_obj >= 0 && vertex_drag_vert >= 0) {
                     vec2 pos = true_mouse_pos;
                     if (!imgui_io->KeyShift) {
-                        pos = {static_cast<float>(static_cast<int>(pos.x + (pos.x < 0 ? -0.5f : 0.5f))),
-                               static_cast<float>(static_cast<int>(pos.y + (pos.y < 0 ? -0.5f : 0.5f)))};
+                        float snap = 0.125f / scale;
+                        pos = {snap * roundf(pos.x / snap), snap * roundf(pos.y / snap)};
                     }
                     objects[vertex_drag_obj].vertices[vertex_drag_vert] = pos;
                 }
