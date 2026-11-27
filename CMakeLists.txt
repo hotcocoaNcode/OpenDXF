@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.31)
+cmake_minimum_required(VERSION 3.10)
 project(OpenDXF)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -10,9 +10,16 @@ find_package(glfw3 3.3 REQUIRED)
 FetchContent_Declare(
         glm
         GIT_REPOSITORY	https://github.com/g-truc/glm.git
-        GIT_TAG 	bf71a834948186f4097caa076cd2663c69a10e1e #refs/tags/1.0.1
+        GIT_TAG 	8d1fd52e5ab5590e2c81768ace50c72bae28f2ed #refs/tags/1.0.3
 )
 FetchContent_MakeAvailable(glm)
+
+FetchContent_Declare(
+        dxfrw
+        GIT_REPOSITORY https://github.com/codelibs/libdxfrw.git
+        GIT_TAG 0bde85180a9a5a76ced21bf1db641c2dec6923aa
+)
+FetchContent_MakeAvailable(dxfrw)
 
 set(IMGUI_FILES
         src/imgui/imgui.cpp
@@ -28,8 +35,6 @@ add_executable(OpenDXF src/main.cpp
         src/opendxf.cpp
         ${IMGUI_FILES}
         src/tinyfiledialogs/tinyfiledialogs.cpp
-        src/load.cpp
-        src/load.h
 )
 
-target_link_libraries(OpenDXF PRIVATE OpenGL::GL glm::glm glfw)
+target_link_libraries(OpenDXF PRIVATE OpenGL::GL glm::glm glfw "${CMAKE_SOURCE_DIR}/cmake-build-debug/_deps/dxfrw-build/libdxfrw.a")

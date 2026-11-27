@@ -15,6 +15,8 @@
 #include "imgui/imgui_impl_glfw.h"
 #include "imgui/imgui_impl_opengl3.h"
 
+#include "tinyfiledialogs/tinyfiledialogs.h"
+
 namespace opendxf::interface {
     auto shader_vertex2d = "\
     #version 330 core\
@@ -258,11 +260,16 @@ namespace opendxf::interface {
         ImGui::Begin("OpenDXF", nullptr, ImGuiWindowFlags_MenuBar);
         ImGui::BeginMenuBar();
         if (ImGui::BeginMenu("File")) {
-            if (ImGui::MenuItem("New file")) {
+            if (ImGui::MenuItem("New")) {
 
             }
-            ImGui::MenuItem("Save current");
-            ImGui::MenuItem("Load existing file");
+            if (ImGui::MenuItem("Open")) {
+                const auto fileAddress = std::string(tinyfd_openFileDialog("OpenDXF", nullptr, 0, nullptr, nullptr, false));
+                std::cout << "selected " << fileAddress << std::endl;
+            }
+            if (ImGui::MenuItem("Save")) {
+
+            }
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Edit")) {
@@ -356,7 +363,7 @@ namespace opendxf::interface {
     update_information update(void* _objects, const unsigned int count) {
         glfwPollEvents();
         update_information info = {};
-        auto objects = static_cast<object*>(_objects);
+        const auto objects = static_cast<object*>(_objects);
         info.running = !glfwWindowShouldClose(window);
 
         double mouse_x, mouse_y;
@@ -434,8 +441,6 @@ namespace opendxf::interface {
             } else {
                 minus_held = false;
             }
-
-            if (scale < 0.0) scale = 0.25;
         }
 
         render(objects, count, true_mouse_pos, info);
