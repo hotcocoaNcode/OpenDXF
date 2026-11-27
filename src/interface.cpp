@@ -267,6 +267,7 @@ namespace opendxf::interface {
         if (ImGui::BeginMenu("File")) {
             if (ImGui::MenuItem("New")) {
                 rw::reset();
+                set_window_title();
             }
             if (ImGui::MenuItem("Open")) {
                 if(rw::read()) {
@@ -274,7 +275,9 @@ namespace opendxf::interface {
                 }
             }
             if (ImGui::MenuItem("Save")) {
-                rw::write(objects, count);
+                if (rw::write(objects, count)) {
+                    set_window_title();
+                }
             }
             ImGui::EndMenu();
         }
@@ -364,12 +367,14 @@ namespace opendxf::interface {
                 glUniform3fv(static_cast<GLint>(object_col_locs[LINE]), 1, reinterpret_cast<const float*>(&col_nrm));
             }
             if (object.type == POLYLINE) {
+                if (object.vertices.size() < 2) continue;
                 const auto& verts = object.vertices;
                 for (size_t v = 0; v + 1 < verts.size(); v++) {
                     glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&verts[v]));
                     glDrawArrays(GL_LINES, 0, 2);
                 }
             } else if (object.type == LINE) {
+                if (object.vertices.size() < 2) continue;
                 glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&object.vertices[0]));
                 glDrawArrays(GL_LINES, 0, 2);
             } else if (object.type == POINT) {                

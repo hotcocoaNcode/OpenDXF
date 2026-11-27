@@ -31,12 +31,6 @@ namespace opendxf {
 
     int run() {
         interface::init();
-        document.push_back({POINT, {{0., 0.}}});
-        document.push_back({LINE, {{-1., -1.}, {-1.,  1.}}});
-        document.push_back({LINE, {{-1.,  1.}, { 1.,  1.}}});
-        document.push_back({LINE, {{ 1.,  1.}, { 1., -1.}}});
-        document.push_back({LINE, {{ 1., -1.}, {-1., -1.}}});
-        document.push_back({POLYLINE, {{-2., -2.}, { 2., -2.}, { 2.,  2.}, {-2.,  2.}, {-2., -2.}}});
         while (loop()){}
         interface::quit();
         return 0;

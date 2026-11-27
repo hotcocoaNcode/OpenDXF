@@ -4,14 +4,190 @@
 
 #include "rw.h"
 #include "tinyfiledialogs/tinyfiledialogs.h"
+#include "drw_interface.h"
+#include "libdxfrw.h"
 #include <string>
 #include <vector>
-#include <fstream>
 #include <iostream>
-#include <iomanip>
 
 namespace opendxf::rw {
+
     const char* filter = "*.dxf";
+
+    // ---- Read side: collect entities from libdxfrw ----
+    class DXFReader : public DRW_Interface {
+    public:
+        std::vector<object> entities;
+
+        DXFReader() {}
+        ~DXFReader() override {}
+
+        // Only implement what we care about (rest throw)
+        void addPoint(const DRW_Point& data) override {
+            entities.push_back({POINT, {vec2{static_cast<float>(data.basePoint.x), static_cast<float>(data.basePoint.y)}}});
+        }
+
+        void addLine(const DRW_Line& data) override {
+            if (data.basePoint.x == data.secPoint.x && data.basePoint.y == data.secPoint.y) return; // skip zero-length
+            entities.push_back({LINE, {
+                vec2{static_cast<float>(data.basePoint.x), static_cast<float>(data.basePoint.y)},
+                vec2{static_cast<float>(data.secPoint.x),   static_cast<float>(data.secPoint.y)}
+            }});
+        }
+
+        void addLWPolyline(const DRW_LWPolyline& data) override {
+            std::vector<vec2> verts;
+            verts.reserve(data.vertlist.size());
+            for (auto* v : data.vertlist) {
+                verts.push_back({static_cast<float>(v->x), static_cast<float>(v->y)});
+            }
+            entities.push_back({POLYLINE, std::move(verts)});
+        }
+
+        // Boilerplate: do nothing for everything else
+        void addHeader(const DRW_Header*) override {}
+        void addLType(const DRW_LType&) override {}
+        void addLayer(const DRW_Layer&) override {}
+        void addDimStyle(const DRW_Dimstyle&) override {}
+        void addVport(const DRW_Vport&) override {}
+        void addTextStyle(const DRW_Textstyle&) override {}
+        void addAppId(const DRW_AppId&) override {}
+        void addBlock(const DRW_Block&) override {}
+        void endBlock() override {}
+        void setBlock(int) override {}
+        void addRay(const DRW_Ray&) override {}
+        void addXline(const DRW_Xline&) override {}
+        void addArc(const DRW_Arc&) override {}
+        void addCircle(const DRW_Circle&) override {}
+        void addEllipse(const DRW_Ellipse&) override {}
+        void addPolyline(const DRW_Polyline&) override {}
+        void addSpline(const DRW_Spline*) override {}
+        void addKnot(const DRW_Entity&) override {}
+        void addInsert(const DRW_Insert&) override {}
+        void addTrace(const DRW_Trace&) override {}
+        void add3dFace(const DRW_3Dface&) override {}
+        void addSolid(const DRW_Solid&) override {}
+        void addMText(const DRW_MText&) override {}
+        void addText(const DRW_Text&) override {}
+        void addDimAlign(const DRW_DimAligned*) override {}
+        void addDimLinear(const DRW_DimLinear*) override {}
+        void addDimRadial(const DRW_DimRadial*) override {}
+        void addDimDiametric(const DRW_DimDiametric*) override {}
+        void addDimAngular(const DRW_DimAngular*) override {}
+        void addDimAngular3P(const DRW_DimAngular3p*) override {}
+        void addDimOrdinate(const DRW_DimOrdinate*) override {}
+        void addLeader(const DRW_Leader*) override {}
+        void addHatch(const DRW_Hatch*) override {}
+        void addViewport(const DRW_Viewport&) override {}
+        void addImage(const DRW_Image*) override {}
+        void linkImage(const DRW_ImageDef*) override {}
+        void addComment(const char*) override {}
+        void writeHeader(DRW_Header&) override {}
+        void writeBlocks() override {}
+        void writeBlockRecords() override {}
+        void writeEntities() override {}
+        void writeLTypes() override {}
+        void writeLayers() override {}
+        void writeTextstyles() override {}
+        void writeVports() override {}
+        void writeDimstyles() override {}
+        void writeAppId() override {}
+    };
+
+    class DXFWriter : public DRW_Interface {
+    public:
+        const object* objects;
+        unsigned int count;
+        dxfRW* dxf;
+
+        DXFWriter(const object* objs, unsigned int cnt, dxfRW* dw)
+            : objects(objs), count(cnt), dxf(dw) {}
+
+        void addHeader(const DRW_Header*) override {}
+        void addLType(const DRW_LType&) override {}
+        void addLayer(const DRW_Layer&) override {}
+        void addDimStyle(const DRW_Dimstyle&) override {}
+        void addVport(const DRW_Vport&) override {}
+        void addTextStyle(const DRW_Textstyle&) override {}
+        void addAppId(const DRW_AppId&) override {}
+        void addBlock(const DRW_Block&) override {}
+        void endBlock() override {}
+        void setBlock(int) override {}
+        void addPoint(const DRW_Point&) override {}
+        void addLine(const DRW_Line&) override {}
+        void addLWPolyline(const DRW_LWPolyline&) override {}
+        void addRay(const DRW_Ray&) override {}
+        void addXline(const DRW_Xline&) override {}
+        void addArc(const DRW_Arc&) override {}
+        void addCircle(const DRW_Circle&) override {}
+        void addEllipse(const DRW_Ellipse&) override {}
+        void addPolyline(const DRW_Polyline&) override {}
+        void addSpline(const DRW_Spline*) override {}
+        void addKnot(const DRW_Entity&) override {}
+        void addInsert(const DRW_Insert&) override {}
+        void addTrace(const DRW_Trace&) override {}
+        void add3dFace(const DRW_3Dface&) override {}
+        void addSolid(const DRW_Solid&) override {}
+        void addMText(const DRW_MText&) override {}
+        void addText(const DRW_Text&) override {}
+        void addDimAlign(const DRW_DimAligned*) override {}
+        void addDimLinear(const DRW_DimLinear*) override {}
+        void addDimRadial(const DRW_DimRadial*) override {}
+        void addDimDiametric(const DRW_DimDiametric*) override {}
+        void addDimAngular(const DRW_DimAngular*) override {}
+        void addDimAngular3P(const DRW_DimAngular3p*) override {}
+        void addDimOrdinate(const DRW_DimOrdinate*) override {}
+        void addLeader(const DRW_Leader*) override {}
+        void addHatch(const DRW_Hatch*) override {}
+        void addViewport(const DRW_Viewport&) override {}
+        void addImage(const DRW_Image*) override {}
+        void linkImage(const DRW_ImageDef*) override {}
+        void addComment(const char*) override {}
+
+        void writeHeader(DRW_Header&) override {
+            // version is passed to dxfRW.write() separately
+        }
+
+        void writeEntities() override {
+            for (unsigned int i = 0; i < count; i++) {
+                const auto& obj = objects[i];
+                if (obj.type == LINE && obj.vertices.size() >= 2) {
+                    DRW_Line ent;
+                    ent.basePoint.x = obj.vertices[0].x;
+                    ent.basePoint.y = obj.vertices[0].y;
+                    ent.basePoint.z = 0;
+                    ent.secPoint.x  = obj.vertices[1].x;
+                    ent.secPoint.y  = obj.vertices[1].y;
+                    ent.secPoint.z  = 0;
+                    dxf->writeLine(&ent);
+                } else if (obj.type == POINT && obj.vertices.size() >= 1) {
+                    DRW_Point ent;
+                    ent.basePoint.x = obj.vertices[0].x;
+                    ent.basePoint.y = obj.vertices[0].y;
+                    ent.basePoint.z = 0;
+                    dxf->writePoint(&ent);
+                } else if (obj.type == POLYLINE && obj.vertices.size() >= 2) {
+                    DRW_LWPolyline ent;
+                    for (const auto& v : obj.vertices) {
+                        DRW_Vertex2D dv;
+                        dv.x = v.x;
+                        dv.y = v.y;
+                        ent.addVertex(dv);
+                    }
+                    dxf->writeLWPolyline(&ent);
+                }
+            }
+        }
+
+        void writeBlocks() override {}
+        void writeBlockRecords() override {}
+        void writeLTypes() override {}
+        void writeLayers() override {}
+        void writeTextstyles() override {}
+        void writeVports() override {}
+        void writeDimstyles() override {}
+        void writeAppId() override {}
+    };
 
     void reset() {
         if (get_document().empty()) {
@@ -29,74 +205,39 @@ namespace opendxf::rw {
     bool read() {
         const char* path = tinyfd_openFileDialog(
             "Open file", nullptr, 1, &filter, "DXF file", false);
-        if (path) {
-            std::string filepath(path);
-            std::cout << "file: " << filepath << std::endl;
-            std::string filename = filepath.substr(filepath.find_last_of("/\\") + 1);
-            get_current_file_name() = filename;
-            get_document().clear();
-            //TODO: read file and parse it into objects
-            return true;
+        if (!path) return false;
+
+        std::string filepath(path);
+        std::string filename = filepath.substr(filepath.find_last_of("/\\") + 1);
+        get_current_file_name() = filename;
+        get_document().clear();
+
+        DXFReader reader;
+        dxfRW dxf(filepath.c_str());
+        if (!dxf.read(&reader, false)) {
+            std::cerr << "Failed to read DXF file" << std::endl;
+            return false;
         }
-        return false;
+
+        get_document() = std::move(reader.entities);
+        return true;
     }
 
     bool write(const object* objects, unsigned int count) {
-        std::string filename = get_current_file_name();
         const char* path = tinyfd_saveFileDialog(
-            "Save file", filename.c_str(), 1, &filter, "DXF file");
+            "Save file", get_current_file_name().c_str(), 1, &filter, "DXF file");
         if (!path) return false;
 
-        std::ofstream out(path);
-        if (!out) return false;
-
-        /*
-        unsigned int handle = 1;
-        auto writeHeader = [&]() {
-            out << "  9\n$ACADVER\n  100\nAc1009\n";
-            out << "  9\n$HANDSEED\n  5\n";
-            out << std::hex << std::uppercase << std::setfill('0');
-            for (int i = 0; i < 4; i++) {
-                if (handle < 16) out << "0";
-                else if (handle < 256) out << "00";
-                else if (handle < 4096) out << "0";
-                out << std::hex << handle++;
-            }
-            out << std::dec << std::setfill(' ') << "\n";
-        };
-
-        out << "0\nSECTION\n  2\nHEADER\n";
-        writeHeader();
-        out << "  0\nENDSEC\n";
-
-        out << "0\nSECTION\n  2\nTABLES\n";
-        out << "  0\nTABLE\n  2\nLAYER\n  70\n1\n";
-        out << "  0\nLAYER\n  2\n0\n  70\n0\n  62\n7\n  6\nBYLAYER\n";
-        out << "  0\nENDTAB\n  0\nENDTAB\n";
-        out << "  0\nENDSEC\n";
-
-        out << "0\nSECTION\n  2\nENTITIES\n";
-        out << std::fixed << std::setprecision(8);
-        for (unsigned int i = 0; i < count; i++) {
-            const auto& obj = objects[i];
-            out << "  0\nLINE\n  5\n";
-            out << std::hex << std::uppercase << std::setfill('0');
-            if (handle < 16) out << "000";
-            else if (handle < 256) out << "00";
-            else if (handle < 4096) out << "0";
-            out << std::hex << handle++;
-            out << std::dec << std::setfill(' ') << "\n";
-            out << " 100\nAcDbEntity\n  8\n0\n";
-            out << " 100\nAcDbLine\n";
-            out << " 10\n" << obj.pos_a.x << "\n";
-            out << " 20\n" << obj.pos_a.y << "\n";
-            out << " 30\n0.0\n";
-            out << " 11\n" << obj.pos_b.x << "\n";
-            out << " 21\n" << obj.pos_b.y << "\n";
-            out << " 31\n0.0\n";
+        dxfRW dxf(path);
+        dxf.setBinary(false);
+        DXFWriter writer(objects, count, &dxf);
+        if (!dxf.write(&writer, DRW::AC1015, false)) {
+            std::cerr << "Failed to write DXF file" << std::endl;
+            return false;
         }
-        out << "  0\nENDSEC\n0\nEOF\n";
-        */
+        std::string filepath(path);
+        std::string filename = filepath.substr(filepath.find_last_of("/\\") + 1);
+        get_current_file_name() = filename; // feels right
         return true;
     }
 }

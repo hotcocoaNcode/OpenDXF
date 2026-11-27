@@ -40,4 +40,6 @@ add_executable(OpenDXF src/main.cpp
         src/tinyfiledialogs/tinyfiledialogs.cpp
 )
 
-target_link_libraries(OpenDXF PRIVATE OpenGL::GL glm::glm glfw "${CMAKE_SOURCE_DIR}/cmake-build-debug/_deps/dxfrw-build/libdxfrw.a")
+find_library(ICONV_LIBRARY iconv)
+target_link_libraries(OpenDXF PRIVATE OpenGL::GL glm::glm glfw dxfrw ${ICONV_LIBRARY})
+target_include_directories(OpenDXF PRIVATE ${dxfrw_SOURCE_DIR}/src)
