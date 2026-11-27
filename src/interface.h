@@ -23,6 +23,9 @@ namespace opendxf::interface {
         std::vector<int> remove_indices;
         bool has_new_obj = false;
         object new_obj{};
+        bool rect_select_active = false;
+        vec2 rect_select_start{};
+        vec2 rect_select_end{};
     };
 
     void init();

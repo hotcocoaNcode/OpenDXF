@@ -668,6 +668,27 @@ namespace opendxf::interface {
             glBindVertexArray(0);
         }
 
+        // Draw rect select box
+        if (info.rect_select_active) {
+            // World -> screen (reverse of true_mouse_pos)
+            auto w2s = [&](const vec2& w) -> ImVec2 {
+                vec2 r = {(float)view_height / (float)view_width, -1.0f};
+                vec2 sp = (w - view) * (scale / 2.0f);
+                return {
+                    (sp.x * r.x + 0.5f) * view_width,
+                    (sp.y * r.y + 0.5f) * view_height
+                };
+            };
+            ImVec2 p0 = w2s(info.rect_select_start);
+            ImVec2 p1 = w2s(info.rect_select_end);
+            ImDrawList* dl = ImGui::GetBackgroundDrawList();
+            dl->AddRect(p0, p1, IM_COL32(0, 255, 255, 180), 0.0f, ImDrawFlags_None, 2.0f);
+            ImVec2 center = {((p0.x + p1.x) * 0.5f), ((p0.y + p1.y) * 0.5f)};
+            float d = std::max(4.0f, fabsf(p1.x - p0.x) * 0.05f);
+            dl->AddLine({center.x - d, center.y}, {center.x + d, center.y}, IM_COL32(0, 255, 255, 120), 1.5f);
+            dl->AddLine({center.x, center.y - d}, {center.x, center.y + d}, IM_COL32(0, 255, 255, 120), 1.5f);
+        }
+
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -675,6 +696,8 @@ namespace opendxf::interface {
     }
 
     bool lastTickLMB = false;
+    vec2 rect_select_start{};
+    bool rect_select_active = false;
 
     update_information update(void* _objects, const unsigned int count) {
         glfwPollEvents();
@@ -694,6 +717,13 @@ namespace opendxf::interface {
             };
         const vec2 ratio = {(static_cast<float>(fbuf_height) / static_cast<float>(fbuf_width)), -1.0f};
         const vec2 true_mouse_pos = (mouse_screen_pos/ratio)/(scale/2.0f) + view;
+
+        // Update rect select end during drag
+        if (rect_select_active) {
+            info.rect_select_active = true;
+            info.rect_select_start = rect_select_start;
+            info.rect_select_end = true_mouse_pos;
+        }
 
         if (selections.size() < count) {
             selections.resize(count, false);
@@ -842,9 +872,13 @@ namespace opendxf::interface {
                         }
                     }
                     if (foundNone) {
-                        for (unsigned int i = 0; i < count; i++) {
-                            selections[i] = false;
-                        }
+                        for (unsigned int i = 0; i < count; i++) selections[i] = false;
+                        // Start rectangle select if no hit at all
+                        rect_select_start = true_mouse_pos;
+                        rect_select_active = true;
+                        info.rect_select_active = true;
+                        info.rect_select_start = rect_select_start;
+                        info.rect_select_end = rect_select_start;
                     }
                     lastTickLMB = true;
                 }
@@ -857,6 +891,44 @@ namespace opendxf::interface {
                         selections[vertex_drag_obj] = false;
                     }
                     vertex_drag_active = false;
+                }
+                // Execute rectangle selection
+                if (rect_select_active) {
+                    opendxf::save_state();
+                    vec2 rMin = {std::min(rect_select_start.x, true_mouse_pos.x), std::min(rect_select_start.y, true_mouse_pos.y)};
+                    vec2 rMax = {std::max(rect_select_start.x, true_mouse_pos.x), std::max(rect_select_start.y, true_mouse_pos.y)};
+                    bool anyHit = false;
+                    for (unsigned int i = 0; i < count; i++) {
+                        bool inRect = false;
+                        if (objects[i].type == POINT) {
+                            inRect = (objects[i].vertices[0].x >= rMin.x && objects[i].vertices[0].x <= rMax.x &&
+                                      objects[i].vertices[0].y >= rMin.y && objects[i].vertices[0].y <= rMax.y);
+                        } else if (objects[i].type == LINE || objects[i].type == POLYLINE) {
+                            for (const auto& v : objects[i].vertices) {
+                                if (v.x >= rMin.x && v.x <= rMax.x && v.y >= rMin.y && v.y <= rMax.y) {
+                                    inRect = true;
+                                    break;
+                                }
+                            }
+                        } else if (objects[i].type == CIRCLE) {
+                            inRect = (objects[i].vertices[0].x >= rMin.x && objects[i].vertices[0].x <= rMax.x &&
+                                      objects[i].vertices[0].y >= rMin.y && objects[i].vertices[0].y <= rMax.y);
+                        } else if (objects[i].type == ARC) {
+                            inRect = ((objects[i].vertices[1].x >= rMin.x && objects[i].vertices[1].x <= rMax.x &&
+                                       objects[i].vertices[1].y >= rMin.y && objects[i].vertices[1].y <= rMax.y) ||
+                                      (objects[i].vertices[2].x >= rMin.x && objects[i].vertices[2].x <= rMax.x &&
+                                       objects[i].vertices[2].y >= rMin.y && objects[i].vertices[2].y <= rMax.y));
+                        } else if (objects[i].type == ELLIPSE) {
+                            inRect = (objects[i].vertices[0].x >= rMin.x && objects[i].vertices[0].x <= rMax.x &&
+                                      objects[i].vertices[0].y >= rMin.y && objects[i].vertices[0].y <= rMax.y);
+                        }
+                        if (inRect) {
+                            selections[i] = true;
+                            anyHit = true;
+                        }
+                    }
+                    rect_select_active = false;
+                    info.rect_select_active = false;
                 }
                 // Clear pending drag (click on vertex, released without moving)
                 vertex_drag_pending_obj = -1;
