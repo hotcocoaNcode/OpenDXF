@@ -28,6 +28,7 @@ namespace opendxf::interface {
     void init();
     update_information update(void* _objects, unsigned int count);
     void quit();
+    float get_scale();
 }
 
 #endif //RENDER_H

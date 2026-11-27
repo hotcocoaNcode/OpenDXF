@@ -42,6 +42,48 @@ namespace opendxf {
         }
     }
 
+    void quantize_all() {
+        float raw_step = 1.0f / (10.0f * interface::get_scale());
+        float grid_step = powf(2.0f, floorf(log2f(raw_step)));
+        for (auto& obj : document) {
+            for (auto& v : obj.vertices) {
+                v.x = grid_step * roundf(v.x / grid_step);
+                v.y = grid_step * roundf(v.y / grid_step);
+            }
+        }
+    }
+
+    void purge_dead_geometry() {
+        // First prune zero-length polylines
+        for (auto& obj : document) {
+            if (obj.type == POLYLINE && obj.vertices.size() >= 2) {
+                auto it = obj.vertices.begin();
+                auto next = std::next(it);
+                while (next != obj.vertices.end()) {
+                    if (it->sqdist(*next) < 1e-6f) {
+                        next = obj.vertices.erase(next);
+                    } else {
+                        ++it;
+                        ++next;
+                    }
+                }
+            }
+        }
+        // Then remove dead objects
+        document.erase(
+            std::remove_if(document.begin(), document.end(),
+                [](const object& obj) {
+                    if (obj.type == LINE && obj.vertices.size() == 2) {
+                        return obj.vertices[0].sqdist(obj.vertices[1]) < 1e-6f;
+                    }
+                    if (obj.type == POLYLINE) {
+                        return obj.vertices.size() < 2;
+                    }
+                    return false;
+                }),
+            document.end());
+    }
+
     std::string& get_current_file_name() {
         return current_file_name;
     }

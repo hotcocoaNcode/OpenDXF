@@ -110,4 +110,6 @@ namespace opendxf {
     void save_state();
     void undo();
     void redo();
+    void quantize_all();
+    void purge_dead_geometry();
 }

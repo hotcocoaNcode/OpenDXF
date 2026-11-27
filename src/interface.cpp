@@ -105,6 +105,7 @@ namespace opendxf::interface {
     double mouse_last_x = 0.0, mouse_last_y = 0.0;
     float sensitivity = 0.0025f;
     float scale = 0.25f;
+    float get_scale() { return scale; }
     bool plus_held = false, minus_held = false, backspace_held = false;
     std::vector<bool> selections;
     int vertex_drag_obj = -1, vertex_drag_vert = -1;
@@ -315,6 +316,25 @@ namespace opendxf::interface {
         info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{0, 1}, view + vec2{1, -1}}; //triangle
     }
 
+    void action_quantize_all() {
+        opendxf::save_state();
+        opendxf::quantize_all();
+        opendxf::save_state();
+    }
+
+    void action_select_all() {
+        selections.clear();
+        selections.resize(get_document().size(), true);
+    }
+
+    void action_purge_dead(int count) {
+        opendxf::save_state();
+        opendxf::purge_dead_geometry();
+        opendxf::save_state();
+        selections.clear();
+        selections.resize(count, false);
+    }
+
     void render(const object* objects, const unsigned int count, const vec2 mpos, update_information& info) {
         // Compute a nice grid step that scales with zoom (powers of 2)
         float raw_step = 1.0f / (10.0f * scale);
@@ -337,7 +357,7 @@ namespace opendxf::interface {
                     center_view_on_content();
                 }
             }
-            if (ImGui::MenuItem("Save")) {
+            if (ImGui::MenuItem("Save as...")) {
                 if (rw::write(objects, count)) {
                     set_window_title();
                 }
@@ -350,6 +370,15 @@ namespace opendxf::interface {
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal)) {
             action_redo();
         }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G, ImGuiInputFlags_RouteGlobal)) {
+            action_quantize_all();
+        }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_A, ImGuiInputFlags_RouteGlobal)) {
+            action_select_all();
+        }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_P, ImGuiInputFlags_RouteGlobal)) {
+            action_purge_dead(count);
+        }
         bool open_create_menu = false;
         if (ImGui::Shortcut(ImGuiKey_N, ImGuiInputFlags_RouteGlobal)) {
             ImGui::OpenPopup("Edit");
@@ -361,6 +390,12 @@ namespace opendxf::interface {
             }
             if (ImGui::MenuItem("Redo", (CTRL_KEY + std::string("+Shift+Z")).c_str())) {
                 action_redo();
+            }
+            if (ImGui::MenuItem("Select All", (std::string(CTRL_KEY) + "+A").c_str())) {
+                action_select_all();
+            }
+            if (ImGui::MenuItem("Grid-align All", (std::string(CTRL_KEY) + "+G").c_str())) {
+                action_quantize_all();
             }
             if (open_create_menu) {
                 ImGui::OpenPopup("Create new...");
@@ -385,6 +420,9 @@ namespace opendxf::interface {
                     action_new_polyline(info);
                 }
                 ImGui::EndMenu();
+            }
+            if (ImGui::MenuItem("Purge Dead Geometry", (std::string(CTRL_KEY) + "+P").c_str())) {
+                action_purge_dead(count);
             }
             ImGui::EndMenu();
         }
