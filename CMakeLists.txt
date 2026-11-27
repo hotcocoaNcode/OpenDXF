@@ -30,9 +30,12 @@ set(IMGUI_FILES
         src/imgui/imgui_draw.cpp
 )
 
+add_compile_definitions(GL_SILENCE_DEPRECATION)
+
 add_executable(OpenDXF src/main.cpp
         src/interface.cpp
         src/opendxf.cpp
+        src/rw.cpp
         ${IMGUI_FILES}
         src/tinyfiledialogs/tinyfiledialogs.cpp
 )

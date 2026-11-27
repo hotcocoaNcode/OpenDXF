@@ -4,6 +4,7 @@
 
 #include "interface.h"
 #include "opendxf.h"
+#include "rw.h"
 
 #include <iostream>
 #include <ostream>
@@ -14,8 +15,6 @@
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_glfw.h"
 #include "imgui/imgui_impl_opengl3.h"
-
-#include "tinyfiledialogs/tinyfiledialogs.h"
 
 namespace opendxf::interface {
     auto shader_vertex2d = "\
@@ -156,6 +155,11 @@ namespace opendxf::interface {
         draw_modes[type] = draw_mode;
     }
 
+    void set_window_title() {
+        std::string title = "OpenDXF - " + get_current_file_name();
+        glfwSetWindowTitle(window, title.c_str());
+    }
+
     void init_glfw() {
         glfwInit();
 
@@ -164,7 +168,7 @@ namespace opendxf::interface {
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 
-        window = glfwCreateWindow(_OPENDXF_WINDOW_BASE_WIDTH, _OPENDXF_WINDOW_BASE_HEIGHT, "OpenDXF", nullptr, nullptr);
+        window = glfwCreateWindow(_OPENDXF_WINDOW_BASE_WIDTH, _OPENDXF_WINDOW_BASE_HEIGHT, "OpenDXF - Loading...", nullptr, nullptr);
         if (window == nullptr)
         {
             glfwTerminate();
@@ -175,6 +179,7 @@ namespace opendxf::interface {
         int w, h;
         glfwGetFramebufferSize(window, &w, &h);
         fbuf_callback(window, w, h);
+        set_window_title();
     }
 
     void init_gl() {
@@ -264,11 +269,12 @@ namespace opendxf::interface {
 
             }
             if (ImGui::MenuItem("Open")) {
-                const auto fileAddress = std::string(tinyfd_openFileDialog("OpenDXF", nullptr, 0, nullptr, nullptr, false));
-                std::cout << "selected " << fileAddress << std::endl;
+                if(rw::read()) {
+                    set_window_title();
+                }
             }
             if (ImGui::MenuItem("Save")) {
-
+                rw::write(objects, count);
             }
             ImGui::EndMenu();
         }

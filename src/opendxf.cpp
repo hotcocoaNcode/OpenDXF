@@ -8,7 +8,12 @@
 #include "interface.h"
 
 namespace opendxf {
+    std::string current_file_name = "drawing.dxf";
     std::vector<object> document{};
+
+    std::string& get_current_file_name() {
+        return current_file_name;
+    }
 
     std::vector<object>& get_document() {
         return document;

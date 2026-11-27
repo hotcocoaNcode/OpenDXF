@@ -104,5 +104,6 @@ namespace opendxf {
     };
 
     int run();
+    std::string& get_current_file_name();
     std::vector<object>& get_document();
 }
