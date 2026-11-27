@@ -57,9 +57,9 @@ namespace opendxf::interface {
     in vec2 uv;\
     out vec4 out_color;\
     uniform vec4 world_transform;\
+    uniform vec2 grid_space;\
     \
-    const vec2 grid_space = vec2(0.5f);\
-    const float width = 0.05f;\
+    const float width = 0.15f;\
     \
     void main(){\
         vec2 uv_in = mod((uv/world_transform.xy+world_transform.zw), grid_space);\
@@ -92,7 +92,7 @@ namespace opendxf::interface {
     object_col_locs[OBJECT_TYPE_MAX_VALUE],
     draw_modes[OBJECT_TYPE_MAX_VALUE];
 
-    unsigned int bg_vao, bg_vbo, bg_program, bg_global_ubo_loc;
+    unsigned int bg_vao, bg_vbo, bg_program, bg_global_ubo_loc, bg_grid_space_loc;
 
     // Backend things
     unsigned int fbuf_width, fbuf_height;
@@ -165,7 +165,7 @@ namespace opendxf::interface {
     void center_view_on_content() {
         const auto& doc = get_document();
         if (doc.empty()) {
-            view = {0, 0};
+            view = {0.11111, 0.11111}; //offset
             return;
         }
         float cx = 0, cy = 0;
@@ -225,6 +225,7 @@ namespace opendxf::interface {
         glDeleteShader(bg_frag);
 
         bg_global_ubo_loc = glGetUniformLocation(bg_program, "world_transform");
+        bg_grid_space_loc = glGetUniformLocation(bg_program, "grid_space");
 
         // Set up background grid resources
         glGenVertexArrays(1, &bg_vao);
@@ -270,6 +271,7 @@ namespace opendxf::interface {
         init_glfw();
         init_gl();
         init_editor();
+        center_view_on_content();
     }
 
     void quit() {
@@ -281,6 +283,10 @@ namespace opendxf::interface {
     }
 
     void render(const object* objects, const unsigned int count, const vec2 mpos, update_information& info) {
+        // Compute a nice grid step that scales with zoom (powers of 2)
+        float raw_step = 1.0f / (10.0f * scale);
+        float grid_step = powf(2.0f, floorf(log2f(raw_step)));
+
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -290,6 +296,7 @@ namespace opendxf::interface {
             if (ImGui::MenuItem("New")) {
                 rw::reset();
                 set_window_title();
+                center_view_on_content();
             }
             if (ImGui::MenuItem("Open")) {
                 if(rw::read()) {
@@ -329,6 +336,9 @@ namespace opendxf::interface {
 
         ImGui::Text("Object Count: %u", count);
         ImGui::Text("Mouse: %f %f", mpos.x, mpos.y);
+        char grid_label[64];
+        snprintf(grid_label, sizeof(grid_label), "Units per Grid Line: %g", grid_step);
+        ImGui::Text("%s", grid_label);
         if (ImGui::CollapsingHeader("Selected Items", ImGuiTreeNodeFlags_DefaultOpen)) {
             ImGui::Spacing();
             bool sel = false;
@@ -374,9 +384,11 @@ namespace opendxf::interface {
 
         const float world_transform[4] = {(static_cast<float>(fbuf_height) / static_cast<float>(fbuf_width))*scale, (1.0f)*scale, view.x, view.y};
 
+        vec2 grid_space_vec{grid_step, grid_step};
         glUseProgram(bg_program);
         glBindVertexArray(bg_vao);
         glUniform4fv(static_cast<GLint>(bg_global_ubo_loc), 1, world_transform);
+        glUniform2fv(static_cast<GLint>(bg_grid_space_loc), 1, reinterpret_cast<const float*>(&grid_space_vec));
         glBindBuffer(GL_ARRAY_BUFFER, bg_vbo);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glBindVertexArray(0);
