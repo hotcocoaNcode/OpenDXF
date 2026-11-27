@@ -9,6 +9,9 @@
 #include <string>
 #include <vector>
 #include <iostream>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 namespace opendxf::rw {
 
@@ -68,9 +71,50 @@ namespace opendxf::rw {
         void setBlock(int) override {}
         void addRay(const DRW_Ray&) override {}
         void addXline(const DRW_Xline&) override {}
-        void addArc(const DRW_Arc&) override {}
-        void addCircle(const DRW_Circle&) override {}
-        void addEllipse(const DRW_Ellipse&) override {}
+
+        void addCircle(const DRW_Circle& data) override {
+            float cx = static_cast<float>(data.basePoint.x);
+            float cy = static_cast<float>(data.basePoint.y);
+            float r = static_cast<float>(data.radious);
+            entities.push_back({CIRCLE, {
+                vec2{cx, cy},        // center
+                vec2{cx + r, cy}     // radius handle (point on circumference)
+            }});
+        }
+
+        void addArc(const DRW_Arc& data) override {
+            float cx = static_cast<float>(data.basePoint.x);
+            float cy = static_cast<float>(data.basePoint.y);
+            float r = static_cast<float>(data.radious);
+            float sa = static_cast<float>(data.staangle);
+            float ea = static_cast<float>(data.endangle);
+            entities.push_back({ARC, {
+                vec2{cx, cy},
+                vec2{cx + r * cosf(sa), cy + r * sinf(sa)},  // start point
+                vec2{cx + r * cosf(ea), cy + r * sinf(ea)}   // end point
+            }});
+        }
+
+        void addEllipse(const DRW_Ellipse& data) override {
+            float cx = static_cast<float>(data.basePoint.x);
+            float cy = static_cast<float>(data.basePoint.y);
+            float mx = static_cast<float>(data.secPoint.x);
+            float my = static_cast<float>(data.secPoint.y);
+            float majorLen = sqrtf(mx * mx + my * my);
+            float minorLen = majorLen * static_cast<float>(data.ratio);
+            float cosA = mx / majorLen;
+            float sinA = my / majorLen;
+            // Major axis endpoint (rotated)
+            vec2 majorEnd = {cx + majorLen * cosA, cy + majorLen * sinA};
+            // Minor axis endpoint (rotated 90° from major)
+            vec2 minorEnd = {cx - minorLen * sinA, cy + minorLen * cosA};
+            entities.push_back({ELLIPSE, {
+                vec2{cx, cy},        // center
+                majorEnd,            // major axis endpoint
+                minorEnd             // minor axis endpoint
+            }});
+        }
+
         void addSpline(const DRW_Spline*) override {}
         void addKnot(const DRW_Entity&) override {}
         void addInsert(const DRW_Insert&) override {}
@@ -185,6 +229,36 @@ namespace opendxf::rw {
                         ent.addVertex(dv);
                     }
                     dxf->writeLWPolyline(&ent);
+                } else if (obj.type == CIRCLE && obj.vertices.size() >= 2) {
+                    DRW_Circle ent;
+                    ent.basePoint.x = obj.vertices[0].x;
+                    ent.basePoint.y = obj.vertices[0].y;
+                    ent.basePoint.z = 0;
+                    ent.radious = (obj.vertices[1] - obj.vertices[0]).length();
+                    dxf->writeCircle(&ent);
+                } else if (obj.type == ARC && obj.vertices.size() >= 3) {
+                    DRW_Arc ent;
+                    ent.basePoint.x = obj.vertices[0].x;
+                    ent.basePoint.y = obj.vertices[0].y;
+                    ent.basePoint.z = 0;
+                    ent.radious = (obj.vertices[1] - obj.vertices[0]).length();
+                    ent.staangle = atan2f(obj.vertices[1].y - obj.vertices[0].y, obj.vertices[1].x - obj.vertices[0].x);
+                    ent.endangle = atan2f(obj.vertices[2].y - obj.vertices[0].y, obj.vertices[2].x - obj.vertices[0].x);
+                    dxf->writeArc(&ent);
+                } else if (obj.type == ELLIPSE && obj.vertices.size() >= 3) {
+                    DRW_Ellipse ent;
+                    ent.basePoint.x = obj.vertices[0].x;
+                    ent.basePoint.y = obj.vertices[0].y;
+                    ent.basePoint.z = 0;
+                    ent.secPoint.x = obj.vertices[1].x - obj.vertices[0].x;
+                    ent.secPoint.y = obj.vertices[1].y - obj.vertices[0].y;
+                    ent.secPoint.z = 0;
+                    float majorLen = (obj.vertices[1] - obj.vertices[0]).length();
+                    float minorLen = (obj.vertices[2] - obj.vertices[0]).length();
+                    ent.ratio = (majorLen > 0) ? (minorLen / majorLen) : 0.5f;
+                    ent.staparam = 0.0;
+                    ent.endparam = 2.0 * M_PI;
+                    dxf->writeEllipse(&ent);
                 }
             }
         }

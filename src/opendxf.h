@@ -15,6 +15,9 @@ namespace opendxf {
         LINE,
         POINT,
         POLYLINE,
+        CIRCLE,
+        ARC,
+        ELLIPSE,
         OBJECT_TYPE_MAX_VALUE
     };
 
@@ -81,6 +84,10 @@ namespace opendxf {
             const float a = this->x - v.x;
             const float b = this->y - v.y;
             return a*a + b*b;
+        }
+
+        [[nodiscard]] float length() const {
+            return sqrtf(x * x + y * y);
         }
     };
 

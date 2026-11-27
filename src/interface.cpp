@@ -8,8 +8,12 @@
 
 #include <iostream>
 #include <ostream>
+#include <cmath>
 #define GLFW_INCLUDE_GLCOREARB
 #include <complex>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 #include <GLFW/glfw3.h>
 
 #include "imgui/imgui.h"
@@ -316,6 +320,33 @@ namespace opendxf::interface {
         info.new_obj.vertices = {view + vec2{-1, -1}, view + vec2{0, 1}, view + vec2{1, -1}}; //triangle
     }
 
+    void action_new_circle(update_information& info) {
+        info.has_new_obj = true;
+        info.new_obj.type = CIRCLE;
+        info.new_obj.vertices = {view, view + vec2{1.0f, 0.0f}};
+    }
+
+    void action_new_arc(update_information& info) {
+        info.has_new_obj = true;
+        info.new_obj.type = ARC;
+        float r = 1.0f;
+        info.new_obj.vertices = {
+            view,
+            {view.x + r, view.y},
+            {view.x + r * cosf(1.57f), view.y + r * sinf(1.57f)}
+        };
+    }
+
+    void action_new_ellipse(update_information& info) {
+        info.has_new_obj = true;
+        info.new_obj.type = ELLIPSE;
+        info.new_obj.vertices = {
+            view,
+            view + vec2{1.5f, 0.0f},
+            view + vec2{0.0f, 0.75f}
+        };
+    }
+
     void action_quantize_all() {
         opendxf::save_state();
         opendxf::quantize_all();
@@ -409,6 +440,15 @@ namespace opendxf::interface {
             if (ImGui::Shortcut(ImGuiKey_W, ImGuiInputFlags_RouteGlobal)) {
                 action_new_polyline(info);
             }
+            if (ImGui::Shortcut(ImGuiKey_C, ImGuiInputFlags_RouteGlobal)) {
+                action_new_circle(info);
+            }
+            if (ImGui::Shortcut(ImGuiKey_A, ImGuiInputFlags_RouteGlobal)) {
+                action_new_arc(info);
+            }
+            if (ImGui::Shortcut(ImGuiKey_E, ImGuiInputFlags_RouteGlobal)) {
+                action_new_ellipse(info);
+            }
             if (ImGui::BeginMenu("Create new...", "N")) {
                 if (ImGui::MenuItem("Point", "P")) {
                     action_new_point(info);
@@ -418,6 +458,15 @@ namespace opendxf::interface {
                 }
                 if (ImGui::MenuItem("Polyline", "W")) {
                     action_new_polyline(info);
+                }
+                if (ImGui::MenuItem("Circle", "C")) {
+                    action_new_circle(info);
+                }
+                if (ImGui::MenuItem("Arc", "A")) {
+                    action_new_arc(info);
+                }
+                if (ImGui::MenuItem("Ellipse", "E")) {
+                    action_new_ellipse(info);
                 }
                 ImGui::EndMenu();
             }
@@ -529,6 +578,66 @@ namespace opendxf::interface {
                     glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&seg_ends[s * 2]));
                     glDrawArrays(GL_LINES, 0, 2);
                 }
+            } else if (object.type == CIRCLE) {
+                float r = (object.vertices[1] - object.vertices[0]).length();
+                int segCount = std::max(36, (int)(4.0f * r * scale));
+                std::vector<vec2> circleVerts;
+                circleVerts.reserve(segCount + 1);
+                for (int i = 0; i <= segCount; i++) {
+                    float angle = (2.0f * M_PI * i) / segCount;
+                    circleVerts.push_back({
+                        object.vertices[0].x + r * cosf(angle),
+                        object.vertices[0].y + r * sinf(angle)
+                    });
+                }
+                for (size_t v = 0; v + 1 < circleVerts.size(); v++) {
+                    glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&circleVerts[v]));
+                    glDrawArrays(GL_LINES, 0, 2);
+                }
+            } else if (object.type == ARC) {
+                float r = (object.vertices[1] - object.vertices[0]).length();
+                float startA = atan2f(object.vertices[1].y - object.vertices[0].y, object.vertices[1].x - object.vertices[0].x);
+                float endA = atan2f(object.vertices[2].y - object.vertices[0].y, object.vertices[2].x - object.vertices[0].x);
+                float ea = endA;
+                if (ea < startA) ea += 2.0f * M_PI;
+                float angleRange = ea - startA;
+                int segCount = std::max(36, (int)(4.0f * r * scale * angleRange / (2.0f * M_PI)));
+                std::vector<vec2> arcVerts;
+                arcVerts.reserve(segCount + 1);
+                for (int i = 0; i <= segCount; i++) {
+                    float t = static_cast<float>(i) / segCount;
+                    float angle = startA + t * angleRange;
+                    arcVerts.push_back({
+                        object.vertices[0].x + r * cosf(angle),
+                        object.vertices[0].y + r * sinf(angle)
+                    });
+                }
+                for (size_t v = 0; v + 1 < arcVerts.size(); v++) {
+                    glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&arcVerts[v]));
+                    glDrawArrays(GL_LINES, 0, 2);
+                }
+            } else if (object.type == ELLIPSE) {
+                float majorLen = (object.vertices[1] - object.vertices[0]).length();
+                float minorLen = (object.vertices[2] - object.vertices[0]).length();
+                float cosA = (object.vertices[1].x - object.vertices[0].x) / majorLen;
+                float sinA = (object.vertices[1].y - object.vertices[0].y) / majorLen;
+                int segCount = std::max(36, (int)(4.0f * (majorLen + minorLen) * scale));
+                std::vector<vec2> ellVerts;
+                ellVerts.reserve(segCount + 1);
+                for (int i = 0; i <= segCount; i++) {
+                    float t = static_cast<float>(i) / segCount;
+                    float param = 2.0f * M_PI * t;
+                    float ex = majorLen * cosf(param);
+                    float ey = minorLen * sinf(param);
+                    ellVerts.push_back({
+                        object.vertices[0].x + ex * cosA - ey * sinA,
+                        object.vertices[0].y + ex * sinA + ey * cosA
+                    });
+                }
+                for (size_t v = 0; v + 1 < ellVerts.size(); v++) {
+                    glUniform2fv(static_cast<GLint>(object_ubo_locs[LINE]), 2, reinterpret_cast<const float*>(&ellVerts[v]));
+                    glDrawArrays(GL_LINES, 0, 2);
+                }
             }
         }
 
@@ -598,7 +707,23 @@ namespace opendxf::interface {
                         float snap = 0.25f / (scale*4.0f);
                         pos = {snap * roundf(pos.x / snap), snap * roundf(pos.y / snap)};
                     }
-                    objects[vertex_drag_obj].vertices[vertex_drag_vert] = pos;
+                    // Arc: force both endpoints to same radius when dragging either
+                    if (objects[vertex_drag_obj].type == ARC && vertex_drag_vert >= 1 && vertex_drag_vert <= 2) {
+                        vec2& center = objects[vertex_drag_obj].vertices[0];
+                        objects[vertex_drag_obj].vertices[vertex_drag_vert] = pos;
+                        float newR = (objects[vertex_drag_obj].vertices[vertex_drag_vert] - center).length();
+                        // Snap both endpoints to new radius
+                        for (int ep = 1; ep <= 2; ep++) {
+                            if (ep == vertex_drag_vert) continue;
+                            vec2 dir = objects[vertex_drag_obj].vertices[ep] - center;
+                            float oldR = dir.length();
+                            if (oldR > 1e-6f) {
+                                objects[vertex_drag_obj].vertices[ep] = center + (dir / oldR) * newR;
+                            }
+                        }
+                    } else {
+                        objects[vertex_drag_obj].vertices[vertex_drag_vert] = pos;
+                    }
                 }
                 float vertex_hit_r2 = screen_to_world(10.0f) * screen_to_world(10.0f);
                 float drag_threshold2 = screen_to_world(5.0f) * screen_to_world(5.0f);
@@ -656,6 +781,63 @@ namespace opendxf::interface {
                             if (objects[i].vertices[0].sqdist(true_mouse_pos) < vertex_hit_r2) {
                                 selections[i] = true ^ selections[i];
                                 foundNone = false;
+                            }
+                        } else if (objects[i].type == CIRCLE) {
+                            vec2 center = objects[i].vertices[0];
+                            float r = (objects[i].vertices[1] - center).length();
+                            float dist = (true_mouse_pos - center).length() - r;
+                            if (std::abs(dist) < screen_to_world(8.0f)) {
+                                selections[i] = true ^ selections[i];
+                                foundNone = false;
+                            }
+                        } else if (objects[i].type == ARC) {
+                            vec2 center = objects[i].vertices[0];
+                            float r = (objects[i].vertices[1] - center).length();
+                            float startA = atan2f(objects[i].vertices[1].y - center.y, objects[i].vertices[1].x - center.x);
+                            float endA = atan2f(objects[i].vertices[2].y - center.y, objects[i].vertices[2].x - center.x);
+                            float ea = endA;
+                            if (ea < startA) ea += 2.0f * M_PI;
+                            float mouseAngle = atan2f(true_mouse_pos.y - center.y, true_mouse_pos.x - center.x);
+                            float ma = mouseAngle;
+                            if (ma < startA) ma += 2.0f * M_PI;
+                            if (ma >= startA && ma <= ea) {
+                                float dist = (true_mouse_pos - center).length() - r;
+                                if (std::abs(dist) < screen_to_world(8.0f)) {
+                                    selections[i] = true ^ selections[i];
+                                    foundNone = false;
+                                }
+                            }
+                        } else if (objects[i].type == ELLIPSE) {
+                            vec2 center = objects[i].vertices[0];
+                            vec2 majorDir = objects[i].vertices[1] - center;
+                            float a = majorDir.length();
+                            float b = (objects[i].vertices[2] - center).length();
+                            float cosA = (a > 1e-6f) ? (majorDir.x / a) : 1.0f;
+                            float sinA = (a > 1e-6f) ? (majorDir.y / a) : 0.0f;
+                            // Use high-res segment check (same as rendering but denser)
+                            int segCount = std::max(72, (int)(8.0f * (a + b) * scale));
+                            const float hitW = screen_to_world(12.0f);
+                            for (int s = 0; s < segCount; s++) {
+                                float t0 = 2.0f * M_PI * s / segCount;
+                                float t1 = 2.0f * M_PI * (s + 1) / segCount;
+                                float ex0 = a * cosf(t0), ey0 = b * sinf(t0);
+                                float ex1 = a * cosf(t1), ey1 = b * sinf(t1);
+                                vec2 p0 = {center.x + ex0 * cosA - ey0 * sinA, center.y + ex0 * sinA + ey0 * cosA};
+                                vec2 p1 = {center.x + ex1 * cosA - ey1 * sinA, center.y + ex1 * sinA + ey1 * cosA};
+                                // Perpendicular distance from mouse to segment p0->p1
+                                vec2 line = p1 - p0;
+                                float lineLen2 = line.x * line.x + line.y * line.y;
+                                if (lineLen2 < 1e-10f) continue;
+                                vec2 toMouse = true_mouse_pos - p0;
+                                float t = (toMouse.x * line.x + toMouse.y * line.y) / lineLen2;
+                                t = std::max(0.0f, std::min(1.0f, t));
+                                vec2 closest = p0 + line * t;
+                                float dist2 = (true_mouse_pos - closest).x * (true_mouse_pos - closest).x + (true_mouse_pos - closest).y * (true_mouse_pos - closest).y;
+                                if (dist2 < hitW * hitW) {
+                                    selections[i] = true ^ selections[i];
+                                    foundNone = false;
+                                    break;
+                                }
                             }
                         }
                     }
