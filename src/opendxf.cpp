@@ -3,6 +3,7 @@
 //
 
 
+#include <algorithm>
 #include <iostream>
 #include "opendxf.h"
 #include "interface.h"
@@ -22,7 +23,13 @@ namespace opendxf {
     bool loop() {
         const auto info = interface::update(&document[0], document.size());
 
-        if (info.remove != -1) document.erase(document.begin() + info.remove);
+        if (!info.remove_indices.empty()) {
+            std::vector<int> sorted = info.remove_indices;
+            std::sort(sorted.begin(), sorted.end(), std::greater<int>{});
+            for (int i : sorted) {
+                document.erase(document.begin() + i);
+            }
+        }
 
         if (info.has_new_obj) document.push_back(info.new_obj);
 

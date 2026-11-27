@@ -105,7 +105,7 @@ namespace opendxf::interface {
     double mouse_last_x = 0.0, mouse_last_y = 0.0;
     float sensitivity = 0.0025f;
     float scale = 0.25f;
-    bool plus_held = false, minus_held = false;
+    bool plus_held = false, minus_held = false, backspace_held = false;
     std::vector<bool> selections;
 
     void fbuf_callback(GLFWwindow* window, int width, int height)
@@ -323,7 +323,7 @@ namespace opendxf::interface {
                             ImGui::InputFloat2(buf, const_cast<float*>(&obj.vertices[v].x));
                         }
                         if (ImGui::SmallButton("Delete")) {
-                            info.remove = i;
+                            info.remove_indices.push_back(i);
                             selections[i] = false;
                         }
                         ImGui::PopID();
@@ -504,6 +504,19 @@ namespace opendxf::interface {
                 }
             } else {
                 minus_held = false;
+            }
+            if (glfwGetKey(window, GLFW_KEY_BACKSPACE) == GLFW_PRESS) {
+                if (!backspace_held) {
+                    for (unsigned int i = 0; i < count; i++) {
+                        if (selections[i]) {
+                            info.remove_indices.push_back(i);
+                            selections[i] = false;
+                        }
+                    }
+                    backspace_held = true;
+                }
+            } else {
+                backspace_held = false;
             }
         }
 
