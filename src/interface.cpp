@@ -266,7 +266,7 @@ namespace opendxf::interface {
         ImGui::BeginMenuBar();
         if (ImGui::BeginMenu("File")) {
             if (ImGui::MenuItem("New")) {
-
+                rw::reset();
             }
             if (ImGui::MenuItem("Open")) {
                 if(rw::read()) {

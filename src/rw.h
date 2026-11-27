@@ -7,6 +7,7 @@
 #include "opendxf.h"
 
 namespace opendxf::rw {
+    void reset();
     bool read();
     bool write(const object* objects, unsigned int count);
 }

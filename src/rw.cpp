@@ -13,6 +13,19 @@
 namespace opendxf::rw {
     const char* filter = "*.dxf";
 
+    void reset() {
+        if (get_document().empty()) {
+            get_current_file_name() = "drawing.dxf";
+        } else {
+            const char* title = "OpenDXF - New Drawing";
+            const char* message = "Current drawing will not be saved. Are you sure you want to continue?";
+            if (tinyfd_messageBox(title, message, "okcancel", "question", 1) == 1) {
+                get_current_file_name() = "drawing.dxf";
+                get_document().clear();
+            }
+        }
+    }
+
     bool read() {
         const char* path = tinyfd_openFileDialog(
             "Open file", nullptr, 1, &filter, "DXF file", false);
