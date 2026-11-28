@@ -490,7 +490,11 @@ namespace opendxf::interface {
                     const auto& obj = objects[i];
                     std::string label = obj.type == LINE ? ("Line " + std::to_string(i))
                          : obj.type == POINT ? ("Point " + std::to_string(i))
-                         : ("Polyline " + std::to_string(i));
+                         : obj.type == POLYLINE ? ("Polyline " + std::to_string(i)) 
+                         : obj.type == CIRCLE ? ("Circle " + std::to_string(i))
+                         : obj.type == ARC ? ("Arc " + std::to_string(i))
+                         : obj.type == ELLIPSE ? ("Ellipse " + std::to_string(i))
+                         : ("Object " + std::to_string(i));
                     if (ImGui::TreeNode(label.c_str())) {
                         ImGui::PushID(i);
                         for (size_t v = 0; v < obj.vertices.size(); v++) {
@@ -669,7 +673,7 @@ namespace opendxf::interface {
         }
 
         // Draw rect select box
-        if (info.rect_select_active) {
+        if (info.rect_select_active && !vertex_drag_active) {
             // World -> screen (reverse of true_mouse_pos)
             auto w2s = [&](const vec2& w) -> ImVec2 {
                 vec2 r = {(float)view_height / (float)view_width, -1.0f};
